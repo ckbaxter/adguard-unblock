@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-13
+
 ### Hinzugefügt
 - Bestehende Ausnahmen aus den eigenen Filterregeln lassen sich löschen (**Ausnahme löschen**).
 
