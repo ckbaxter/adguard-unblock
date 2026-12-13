@@ -110,14 +110,21 @@ def check(domain):
             cnames = [a["value"].rstrip(".") for a in entry.get("original_answer") or []
                       if a.get("type") == "CNAME"]
     names = {0: "Eigene Filterregeln"}
+    user_rules = set()
     if rules:
         status = api("GET", "filtering/status").json()
+        user_rules = {r.strip() for r in status.get("user_rules") or []}
         for flt in status.get("filters") or []:
             names[flt["id"]] = flt["name"]
     matches = [{"text": r.get("text", ""),
                 "list": names.get(r.get("filter_list_id"), "Unbekannte Liste")}
                for r in rules]
+    # Only exceptions from the custom rules can be deleted, not those from allowlist subscriptions.
+    removable = [m["text"] for m in matches
+                 if reason == "NotFilteredWhiteList"
+                 and m["text"].startswith("@@") and m["text"] in user_rules]
     return {
+        "removable": removable,
         "blocked": reason.startswith("Filtered"),
         "allowed": reason == "NotFilteredWhiteList",
         "reason": reason,
@@ -128,14 +135,28 @@ def check(domain):
     }
 
 
-def wait_until_loaded(domain, allowed, timeout=20):
+def wait_until(domain, loaded, timeout=20):
     """set_rules returns before AdGuard has rebuilt its filters, so poll."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        data = api("GET", "filtering/check_host", params={"name": domain}).json()
-        if (data.get("reason") == "NotFilteredWhiteList") == allowed:
+        if loaded(api("GET", "filtering/check_host", params={"name": domain}).json()):
             return
         time.sleep(0.5)
+
+
+def is_allowed(data):
+    return data.get("reason") == "NotFilteredWhiteList"
+
+
+def remove_user_rule(domain, rule):
+    """Delete one custom rule and wait until AdGuard no longer applies it."""
+    with rules_lock:
+        rules = read_user_rules()
+        remaining = [r for r in rules if r.strip() != rule]
+        if remaining != rules:
+            write_user_rules(remaining)
+    # Another exception may still match, so wait for this rule only.
+    wait_until(domain, lambda data: all(r.get("text") != rule for r in data.get("rules") or []))
 
 
 def send_ntfy(message):
@@ -215,7 +236,7 @@ def unblock():
     if added:
         lists = ", ".join(sorted({m["list"] for m in matches}))
         notify(f"{domain} freigegeben\nRegel: {rule}" + (f"\nBlockiert durch: {lists}" if lists else ""))
-    wait_until_loaded(domain, allowed=True)
+    wait_until(domain, is_allowed)
     return show(url, domain, done=True, added_rule=rule if added else None)
 
 
@@ -226,13 +247,23 @@ def undo():
     rule = request.form.get("rule")
     if not domain or rule not in (allow_rule(domain, False), allow_rule(domain, True)):
         abort(400)
-    with rules_lock:
-        rules = read_user_rules()
-        if rule in rules:
-            rules.remove(rule)
-            write_user_rules(rules)
-    wait_until_loaded(domain, allowed=False)
+    remove_user_rule(domain, rule)
     return show(url, domain, undone=True)
+
+
+@app.post("/remove")
+def remove():
+    """Delete an existing exception that applies to the domain."""
+    require_same_origin()
+    url, domain = parse_shared(request.form.get("url"))
+    if not domain:
+        abort(400)
+    rule = request.form.get("rule")
+    # Never trust the form: AdGuard must currently apply this very exception.
+    removed = rule in check(domain)["removable"]
+    if removed:
+        remove_user_rule(domain, rule)
+    return show(url, domain, undone=removed)
 
 
 @app.errorhandler(AdGuardError)
@@ -266,7 +297,7 @@ def manifest():
 def headers(resp):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "same-origin"
-    if request.path in ("/", "/share", "/unblock", "/undo"):
+    if request.path in ("/", "/share", "/unblock", "/undo", "/remove"):
         resp.headers["Cache-Control"] = "no-store"
     return resp
 

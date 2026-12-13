@@ -39,11 +39,14 @@
       {% for m in info.matches %}<br><small>{{ m.list }}</small><br><code>{{ m.text }}</code>{% else %}<br><small>{{ info.reason }}</small>{% endfor %}
     </div>
   {% elif info.allowed %}
-    <div class="card good">Steht bereits auf der Ausnahmeliste.</div>
+    <div class="card good">
+      Steht bereits auf der Ausnahmeliste.
+      {% for m in info.matches %}<br><small>{{ m.list }}</small><br><code>{{ m.text }}</code>{% endfor %}
+    </div>
   {% else %}
     <div class="card">AdGuard blockiert diese Domain nicht direkt. {% if info.log_failed %}Das Query Log hat nicht geantwortet.{% else %}In den neuesten Log-Einträgen steht dafür auch kein Block.{% endif %}</div>
   {% endif %}
-  {% if undone %}<div class="card">Ausnahme wieder entfernt.</div>{% endif %}
+  {% if undone %}<div class="card">Ausnahme entfernt.</div>{% endif %}
 
   {% if done %}
     <a class="btn" id="open" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
@@ -63,6 +66,16 @@
     </form>
     {% endif %}
     <a class="btn" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
+    {% for rule in info.removable %}
+    <form method="post" action="/remove" data-busy="Ausnahme wird entfernt …">
+      <input type="hidden" name="url" value="{{ url }}">
+      <input type="hidden" name="rule" value="{{ rule }}">
+      <button class="quiet">Ausnahme löschen</button>
+    </form>
+    {% if rule not in ('@@||' ~ domain ~ '^', '@@||' ~ domain ~ '^$important') %}
+    <p><small>Die Regel <code>{{ rule }}</code> kann auch für weitere Adressen gelten.</small></p>
+    {% endif %}
+    {% endfor %}
   {% endif %}
 {% else %}
   <h1>Seite freigeben</h1>

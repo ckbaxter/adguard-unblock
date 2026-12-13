@@ -33,8 +33,12 @@ class FakeAdGuard:
         raise AssertionError(path)
 
     def _check(self, name):
-        if f"@@||{name}^" in self.rules or f"@@||{name}^$important" in self.rules:
-            return {"reason": "NotFilteredWhiteList", "rules": []}
+        parts = name.split(".")
+        for i in range(len(parts) - 1):
+            parent = ".".join(parts[i:])
+            for rule in (f"@@||{parent}^", f"@@||{parent}^$important"):
+                if rule in self.rules:
+                    return {"reason": "NotFilteredWhiteList", "rules": [{"filter_list_id": 0, "text": rule}]}
         if name in self.blocked:
             return {"reason": "FilteredBlackList", "rules": [{"filter_list_id": 1, "text": self.blocked[name]}]}
         return {"reason": "NotFilteredNotFound", "rules": []}

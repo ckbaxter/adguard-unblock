@@ -79,3 +79,39 @@ def test_broken_ntfy_is_only_logged(monkeypatch, caplog):
     assert "ConnectionError" in caplog.text
     assert "secret" not in caplog.text
 
+
+def remove(client, url, rule):
+    return client.post("/remove", data={"url": url, "rule": rule}, headers=SAME_ORIGIN)
+
+
+def test_existing_exception_can_be_deleted(client, adguard):
+    before = list(adguard.rules)
+    adguard.rules.append("@@||shop.example.com^")
+    page = client.get("/?url=shop.example.com")
+    assert "Ausnahme löschen" in page.text
+    reply = remove(client, "https://shop.example.com", "@@||shop.example.com^")
+    assert "Ausnahme entfernt." in reply.text
+    assert adguard.rules == before
+
+
+def test_parent_domain_exception_is_flagged(client, adguard):
+    adguard.rules.append("@@||example.org^")
+    page = client.get("/?url=www.example.org")
+    assert "weitere Adressen" in page.text
+
+
+def test_remove_only_deletes_the_matching_exception(client, adguard):
+    adguard.rules += ["@@||shop.example.com^", "@@||elsewhere.example.net^"]
+    before = list(adguard.rules)
+    for rule in ("||other.example.net^", "@@||elsewhere.example.net^", "! comment"):
+        assert remove(client, "https://shop.example.com", rule).status_code == 200
+    assert adguard.rules == before
+
+
+def test_exception_from_allowlist_subscription_has_no_delete_button(client, adguard, monkeypatch):
+    monkeypatch.setattr(adguard, "_check", lambda name: {
+        "reason": "NotFilteredWhiteList", "rules": [{"filter_list_id": 7, "text": "@@||listed.example.org^"}]})
+    page = client.get("/?url=listed.example.org")
+    assert "Steht bereits auf der Ausnahmeliste." in page.text
+    assert "Ausnahme löschen" not in page.text
+

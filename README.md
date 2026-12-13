@@ -9,7 +9,7 @@ Eine automatische Blockseite ist bei HTTPS ohne Zertifikatswarnung nicht möglic
 - Zeigt, welche Liste und Regel die Domain blockiert, auch bei einer Weiterleitung (CNAME)
 - Trägt die Ausnahme `@@||domain^` in die eigenen Filterregeln ein; vorhandene Regeln bleiben erhalten
 - Wartet, bis AdGuard Home die Regel geladen hat
-- Macht die Ausnahme auf Wunsch rückgängig
+- Macht die Ausnahme auf Wunsch rückgängig und löscht bestehende Ausnahmen aus den eigenen Filterregeln
 - Meldet jede neue Ausnahme auf Wunsch an einen ntfy-Server
 - Android: installierbare Web-App im Teilen-Menü; iPadOS: über einen Kurzbefehl
 
