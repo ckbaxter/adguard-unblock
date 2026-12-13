@@ -272,3 +272,8 @@ def test_progress_and_timer_without_start(client, adguard, monkeypatch):
 def test_font_is_served_locally(client):
     assert client.get("/static/geist.woff2").status_code == 200
     assert "fonts.googleapis.com" not in client.get("/").text
+
+
+def test_version_links_to_changelog(client):
+    page = client.get("/").text
+    assert 'blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Version ' in page

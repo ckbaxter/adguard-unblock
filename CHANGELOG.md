@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+### Geändert
+- Die Versionsnummer auf der Startseite führt zum Changelog.
+
 ## [1.5.0] - 2026-12-13
 
 ### Hinzugefügt

@@ -64,6 +64,7 @@
   details summary::-webkit-details-marker{display:none}
   details[open] summary{margin-bottom:1rem}
   footer{padding:0 1.5rem 1.25rem;color:var(--muted);font-size:.75rem;text-align:center}
+  footer a{display:inline-block;padding:.5rem;color:inherit;text-underline-offset:3px}
   #status{margin:0;padding:0 1.5rem .5rem;color:var(--muted);font-size:.85rem;text-align:center}
   #status:empty{display:none}
   .spin{display:inline-block;width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
@@ -127,7 +128,7 @@
     </form>
     <p class="note">Schneller geht es im Browser: auf <strong>Teilen</strong> tippen und <strong>Freigeben</strong> wählen.</p>
   </div>
-  <footer>Version {{ version }}</footer>
+  <footer><a href="https://github.com/ckbaxter/adguard-unblock/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Version {{ version }}</a></footer>
 
 {% elif done %}
   <div class="hero center">
