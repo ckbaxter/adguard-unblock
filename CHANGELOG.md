@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+### Hinzugefügt
+- Optionale ntfy-Meldung bei jeder neuen Ausnahme (`NTFY_URL`, `NTFY_TOKEN`).
+
 ## [1.1.0] - 2026-12-13
 
 ### Geändert

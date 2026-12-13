@@ -12,6 +12,9 @@ from flask import Flask, abort, render_template, request, send_from_directory
 ADGUARD_URL = os.environ["ADGUARD_URL"].rstrip("/")
 AUTH = (os.environ["ADGUARD_USER"], os.environ["ADGUARD_PASSWORD"])
 TIMEOUT = 10
+# Optional: full topic URL, e.g. http://ntfy.example.org/adguard
+NTFY_URL = os.environ.get("NTFY_URL", "").strip()
+NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "").strip()
 
 VERSION = os.environ.get("ADGUARD_UNBLOCK_VERSION", "dev")
 
@@ -135,6 +138,24 @@ def wait_until_loaded(domain, allowed, timeout=20):
         time.sleep(0.5)
 
 
+def send_ntfy(message):
+    headers = {"Title": "AdGuard Unblock", "Tags": "unlock"}
+    if NTFY_TOKEN:
+        headers["Authorization"] = f"Bearer {NTFY_TOKEN}"
+    try:
+        requests.post(NTFY_URL, data=message.encode("utf-8"), headers=headers,
+                      timeout=TIMEOUT).raise_for_status()
+    except requests.RequestException as exc:
+        # Only the error type: the message could contain the topic URL.
+        app.logger.warning("ntfy: Meldung nicht gesendet (%s)", type(exc).__name__)
+
+
+def notify(message):
+    """Send in the background: a slow or broken ntfy must not delay the unblock."""
+    if NTFY_URL:
+        threading.Thread(target=send_ntfy, args=(message,), daemon=True).start()
+
+
 def read_user_rules():
     data = api("GET", "filtering/status").json()
     # set_rules replaces the whole list: never write if reading looks wrong.
@@ -184,12 +205,16 @@ def unblock():
     if not domain:
         abort(400)
     with rules_lock:
-        important = any("$important" in m["text"] for m in check(domain)["matches"])
+        matches = check(domain)["matches"]
+        important = any("$important" in m["text"] for m in matches)
         rule = allow_rule(domain, important)
         rules = read_user_rules()
         added = rule not in rules
         if added:
             write_user_rules(rules + [rule])
+    if added:
+        lists = ", ".join(sorted({m["list"] for m in matches}))
+        notify(f"{domain} freigegeben\nRegel: {rule}" + (f"\nBlockiert durch: {lists}" if lists else ""))
     wait_until_loaded(domain, allowed=True)
     return show(url, domain, done=True, added_rule=rule if added else None)
 

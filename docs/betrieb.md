@@ -19,6 +19,18 @@ make deploy
 Der Proxy muss den `Host`-Header unverändert weitergeben (Standard beim Nginx Proxy Manager) und auf Port 443 laufen, sonst lehnt die App das Freigeben mit 403 ab.
 In AdGuard Home unter **Filter > DNS-Umschreibungen** den Namen auf den Proxy zeigen lassen.
 
+## Benachrichtigung (ntfy)
+
+In der `.env` die Adresse samt Topic eintragen und den Container neu erstellen (`make deploy`):
+
+```sh
+NTFY_URL=http://ntfy.example.org/adguard
+NTFY_TOKEN=tk_change-me    # nur bei geschütztem Topic
+```
+
+Gemeldet werden Domain, Regel und blockierende Liste. Ein nicht erreichbarer ntfy-Server hält das Freigeben nicht auf, im Log steht dann eine Warnung.
+Bei HTTPS mit eigener Zertifizierungsstelle die CA-Datei in den Container einhängen und `REQUESTS_CA_BUNDLE` auf ihren Pfad setzen.
+
 ## Android
 
 1. `https://unblock.example.org` in Chrome öffnen.

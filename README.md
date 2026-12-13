@@ -10,6 +10,7 @@ Eine automatische Blockseite ist bei HTTPS ohne Zertifikatswarnung nicht möglic
 - Trägt die Ausnahme `@@||domain^` in die eigenen Filterregeln ein; vorhandene Regeln bleiben erhalten
 - Wartet, bis AdGuard Home die Regel geladen hat
 - Macht die Ausnahme auf Wunsch rückgängig
+- Meldet jede neue Ausnahme auf Wunsch an einen ntfy-Server
 - Android: installierbare Web-App im Teilen-Menü; iPadOS: über einen Kurzbefehl
 
 ## Schnellstart

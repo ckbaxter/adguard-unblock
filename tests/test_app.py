@@ -59,3 +59,23 @@ def test_query_log_failure_keeps_page_usable(client, adguard):
 def test_healthz_and_manifest(client):
     assert client.get("/healthz").json["status"] == "ok"
     assert client.get("/manifest.webmanifest").json["share_target"]["action"] == "/share"
+
+
+def test_new_exception_is_reported_once(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(unblock, "notify", sent.append)
+    for _ in range(2):
+        client.post("/unblock", data={"url": "https://shop.example.com"}, headers=SAME_ORIGIN)
+    assert sent == ["shop.example.com freigegeben\nRegel: @@||shop.example.com^\nBlockiert durch: Test list"]
+
+
+def test_broken_ntfy_is_only_logged(monkeypatch, caplog):
+    def fail(*args, **kwargs):
+        raise unblock.requests.ConnectionError("http://secret@ntfy.invalid/topic")
+
+    monkeypatch.setattr(unblock, "NTFY_URL", "http://ntfy.invalid/topic")
+    monkeypatch.setattr(unblock.requests, "post", fail)
+    unblock.send_ntfy("test")
+    assert "ConnectionError" in caplog.text
+    assert "secret" not in caplog.text
+
