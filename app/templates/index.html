@@ -19,6 +19,14 @@
   button:disabled{opacity:.7}
   .spin{display:inline-block;width:1em;height:1em;margin-right:.5em;vertical-align:-.15em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
+  fieldset{border:0;margin:.8rem 0 0;padding:0;display:flex;gap:.4rem}
+  legend{color:#b9c2f5;font-size:.85rem;padding:0;margin-bottom:.3rem}
+  fieldset label{flex:1;display:flex}
+  fieldset input{position:absolute;opacity:0}
+  fieldset span{flex:1;display:flex;flex-direction:column;justify-content:center;padding:.6rem .3rem;border:1px solid #6b78c4;border-radius:10px;text-align:center;font-size:.95rem}
+  fieldset input:checked+span{background:#8aadff;border-color:#8aadff;color:#0b1130;font-weight:600}
+  fieldset input:checked+span small{color:inherit}
+  fieldset input:focus-visible+span{outline:2px solid #e8ebff;outline-offset:2px}
   button.quiet{background:transparent;color:#b9c2f5;border:1px solid #6b78c4}
 </style>
 </head>
@@ -29,7 +37,7 @@
 {% if domain %}
   <h1>{{ domain }}</h1>
   {% if done and info.allowed %}
-    <div class="card good">Freigegeben.</div>
+    <div class="card good">Freigegeben.<br><small>{{ summary }}</small></div>
   {% elif done %}
     <div class="card">Regel gespeichert, AdGuard hat sie aber noch nicht geladen. Kurz warten, dann die Seite öffnen.</div>
   {% elif info.blocked %}
@@ -41,7 +49,7 @@
   {% elif info.allowed %}
     <div class="card good">
       Steht bereits auf der Ausnahmeliste.
-      {% for m in info.matches %}<br><small>{{ m.list }}</small><br><code>{{ m.text }}</code>{% endfor %}
+      {% for m in info.matches %}<br><small>{{ m.list }}{% if m.left %}, {{ m.left }}{% endif %}</small><br><code>{{ m.text }}</code>{% endfor %}
     </div>
   {% else %}
     <div class="card">AdGuard blockiert diese Domain nicht direkt. {% if info.log_failed %}Das Query Log hat nicht geantwortet.{% else %}In den neuesten Log-Einträgen steht dafür auch kein Block.{% endif %}</div>
@@ -59,10 +67,23 @@
     </form>
     {% endif %}
   {% else %}
-    {% if not info.allowed %}
+    {% if not info.allowed or info.changeable %}
     <form method="post" action="/unblock" data-busy="Wird freigegeben …">
       <input type="hidden" name="url" value="{{ url }}">
-      <button>{{ 'Freigeben' if info.blocked else 'Trotzdem freigeben' }}</button>
+      {% if client %}
+      <fieldset>
+        <legend>Für wen?</legend>
+        <label><input type="radio" name="scope" value="all" {{ '' if info.device_only else 'checked' }}><span>Alle Geräte</span></label>
+        <label><input type="radio" name="scope" value="device" {{ 'checked' if info.device_only }}><span>Nur dieses<small>{{ client }}</small></span></label>
+      </fieldset>
+      {% endif %}
+      <fieldset>
+        <legend>Wie lange?</legend>
+        <label><input type="radio" name="duration" value="1h"><span>1 Stunde</span></label>
+        <label><input type="radio" name="duration" value="24h"><span>24 Stunden</span></label>
+        <label><input type="radio" name="duration" value="" checked><span>Dauerhaft</span></label>
+      </fieldset>
+      <button>{{ 'Freigabe ändern' if info.allowed else ('Freigeben' if info.blocked else 'Trotzdem freigeben') }}</button>
     </form>
     {% endif %}
     <a class="btn" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
@@ -72,7 +93,7 @@
       <input type="hidden" name="rule" value="{{ rule }}">
       <button class="quiet">Ausnahme löschen</button>
     </form>
-    {% if rule not in ('@@||' ~ domain ~ '^', '@@||' ~ domain ~ '^$important') %}
+    {% if rule in info.broad %}
     <p><small>Die Regel <code>{{ rule }}</code> kann auch für weitere Adressen gelten.</small></p>
     {% endif %}
     {% endfor %}

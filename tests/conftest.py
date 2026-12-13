@@ -20,7 +20,7 @@ class FakeAdGuard:
 
     def __call__(self, method, path, **kwargs):
         if path == "filtering/check_host":
-            return self._reply(self._check(kwargs["params"]["name"]))
+            return self._reply(self._check(kwargs["params"]["name"], kwargs["params"].get("client")))
         if path == "filtering/status":
             return self._reply({"user_rules": self.rules, "filters": [{"id": 1, "name": "Test list"}]})
         if path == "filtering/set_rules":
@@ -32,11 +32,14 @@ class FakeAdGuard:
             return self._reply({"data": self.log})
         raise AssertionError(path)
 
-    def _check(self, name):
+    def _check(self, name, client=None):
         parts = name.split(".")
         for i in range(len(parts) - 1):
             parent = ".".join(parts[i:])
-            for rule in (f"@@||{parent}^", f"@@||{parent}^$important"):
+            rules = [f"@@||{parent}^", f"@@||{parent}^$important"]
+            if client:
+                rules += [f"@@||{parent}^$client={client}", f"@@||{parent}^$important,client={client}"]
+            for rule in rules:
                 if rule in self.rules:
                     return {"reason": "NotFilteredWhiteList", "rules": [{"filter_list_id": 0, "text": rule}]}
         if name in self.blocked:

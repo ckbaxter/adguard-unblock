@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 
 import app as unblock
@@ -109,9 +111,124 @@ def test_remove_only_deletes_the_matching_exception(client, adguard):
 
 
 def test_exception_from_allowlist_subscription_has_no_delete_button(client, adguard, monkeypatch):
-    monkeypatch.setattr(adguard, "_check", lambda name: {
+    monkeypatch.setattr(adguard, "_check", lambda name, client=None: {
         "reason": "NotFilteredWhiteList", "rules": [{"filter_list_id": 7, "text": "@@||listed.example.org^"}]})
     page = client.get("/?url=listed.example.org")
     assert "Steht bereits auf der Ausnahmeliste." in page.text
     assert "Ausnahme löschen" not in page.text
 
+
+
+DEVICE = {"REMOTE_ADDR": "192.0.2.20"}
+SHOP = "https://shop.example.com"
+
+
+def unblock_shop(client, **choice):
+    return client.post("/unblock", data={"url": SHOP, **choice}, headers=SAME_ORIGIN, environ_base=DEVICE)
+
+
+def later(monkeypatch, **delta):
+    now = unblock.utcnow() + timedelta(**delta)
+    monkeypatch.setattr(unblock, "utcnow", lambda: now)
+
+
+def test_form_offers_scope_and_duration(client):
+    page = client.get("/?url=shop.example.com", environ_base=DEVICE).text
+    assert "Nur dieses" in page and "192.0.2.20" in page and "24 Stunden" in page
+
+
+def test_no_device_choice_without_usable_address(client):
+    assert "Nur dieses" not in client.get("/?url=shop.example.com").text  # loopback
+    reply = client.post("/unblock", data={"url": SHOP, "scope": "device"}, headers=SAME_ORIGIN)
+    assert reply.status_code == 400
+
+
+@pytest.mark.parametrize("choice", [{"scope": "x"}, {"duration": "7d"}])
+def test_unknown_choice_is_rejected(client, adguard, choice):
+    before = list(adguard.rules)
+    assert unblock_shop(client, **choice).status_code == 400
+    assert adguard.rules == before
+
+
+def test_device_rule_applies_to_this_device_only(client, adguard):
+    reply = unblock_shop(client, scope="device")
+    rule = "@@||shop.example.com^$client=192.0.2.20"
+    assert adguard.rules[-1] == rule
+    assert "Freigegeben." in reply.text
+    other = client.get("/?url=shop.example.com", environ_base={"REMOTE_ADDR": "192.0.2.21"})
+    assert "Blockiert" in other.text
+    client.post("/undo", data={"url": SHOP, "rule": rule}, headers=SAME_ORIGIN, environ_base=DEVICE)
+    assert rule not in adguard.rules
+
+
+def test_device_rule_stays_preselected(client):
+    unblock_shop(client, scope="device")
+    page = client.get("/?url=shop.example.com", environ_base=DEVICE).text
+    assert 'value="device" checked' in page
+
+
+def test_important_block_gets_important_device_rule(client, adguard):
+    adguard.blocked["shop.example.com"] = "||shop.example.com^$important"
+    unblock_shop(client, scope="device")
+    assert adguard.rules[-1] == "@@||shop.example.com^$important,client=192.0.2.20"
+
+
+def test_temporary_rule_expires(client, adguard, monkeypatch):
+    before = list(adguard.rules)
+    reply = unblock_shop(client, duration="1h")
+    assert "1 Stunde" in reply.text
+    assert adguard.rules[-1] == "@@||shop.example.com^"
+    assert adguard.rules[-2].startswith("! adguard-unblock bis ")
+    assert unblock.expire_rules() == []
+    later(monkeypatch, minutes=61)
+    assert unblock.expire_rules() == ["@@||shop.example.com^"]
+    assert adguard.rules == before
+
+
+def test_expiry_leaves_moved_rules_alone(adguard, monkeypatch):
+    line = unblock.timer_line(unblock.utcnow(), "@@||shop.example.com^")
+    adguard.rules += [line, "||between.example.net^", "@@||shop.example.com^"]
+    later(monkeypatch, seconds=1)
+    assert unblock.expire_rules() == []
+    assert line not in adguard.rules
+    assert "@@||shop.example.com^" in adguard.rules
+
+
+def test_permanent_rule_never_becomes_temporary(client, adguard):
+    adguard.rules.append("@@||shop.example.com^")
+    before = list(adguard.rules)
+    reply = unblock_shop(client, duration="1h")
+    assert "bestand schon dauerhaft" in reply.text
+    assert adguard.rules == before
+
+
+@pytest.mark.parametrize("choice, rule, timers", [
+    ({"duration": "24h"}, "@@||shop.example.com^", 1),
+    ({}, "@@||shop.example.com^", 0),
+    ({"scope": "device", "duration": "1h"}, "@@||shop.example.com^$client=192.0.2.20", 1),
+])
+def test_temporary_rule_is_replaced_by_new_choice(client, adguard, choice, rule, timers):
+    before = list(adguard.rules)
+    unblock_shop(client, duration="1h")
+    assert "Freigabe ändern" in client.get("/?url=shop.example.com", environ_base=DEVICE).text
+    reply = unblock_shop(client, **choice)
+    assert "Rückgängig" not in reply.text
+    added = adguard.rules[len(before):]
+    assert added[-1] == rule
+    assert len(added) == 1 + timers
+
+
+def test_deleting_exception_removes_timer(client, adguard):
+    before = list(adguard.rules)
+    unblock_shop(client, duration="24h")
+    page = client.get("/?url=shop.example.com")
+    assert "noch 24 Std." in page.text
+    remove(client, SHOP, "@@||shop.example.com^")
+    assert adguard.rules == before
+
+
+def test_report_names_device_and_duration(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(unblock, "notify", sent.append)
+    unblock_shop(client, scope="device", duration="1h")
+    assert "Nur für: 192.0.2.20" in sent[0] and "Dauer: 1 Stunde" in sent[0]

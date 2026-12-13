@@ -1,9 +1,11 @@
 """Share a blocked URL to this app and allow its domain in AdGuard Home."""
 import ipaddress
+import math
 import os
 import re
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 import requests
@@ -24,6 +26,15 @@ rules_lock = threading.Lock()
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
 LABEL_RE = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
+CLIENT_RE = re.compile(r"[$,]client=([0-9a-f.:]+)$")
+# Comment line directly above a temporary rule. It lives in AdGuard Home, so the
+# container needs no storage and expiry survives restarts.
+TIMER_RE = re.compile(r"^! adguard-unblock bis (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ): (@@\S+)$")
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# Form value -> (lifetime, label)
+DURATIONS = {"": (None, None), "1h": (timedelta(hours=1), "1 Stunde"),
+             "24h": (timedelta(hours=24), "24 Stunden")}
+EXPIRY_INTERVAL = 30
 
 
 class AdGuardError(Exception):
@@ -91,9 +102,67 @@ def logged_block(domain):
     return None
 
 
-def check(domain):
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+def client_ip():
+    """Address of the requesting device (from the proxy's X-Forwarded-For, see serve())."""
+    try:
+        addr = ipaddress.ip_address(request.remote_addr or "")
+    except ValueError:
+        return None
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    if addr.is_loopback or addr.is_unspecified:
+        return None
+    return str(addr)
+
+
+def check_params(domain, client):
+    """With "client", check_host also applies the rules for that device."""
+    return {"name": domain, "client": client} if client else {"name": domain}
+
+
+def timer_line(until, rule):
+    return f"! adguard-unblock bis {until.strftime(TIME_FORMAT)}: {rule}"
+
+
+def parse_timer(line):
+    """Return (expiry, rule) for a timer comment, else None."""
+    match = TIMER_RE.match(line.strip())
+    if not match:
+        return None
+    try:
+        until = datetime.strptime(match.group(1), TIME_FORMAT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    return until, match.group(2)
+
+
+def timed_rules(rules):
+    """Temporary rules. A timer only counts if its rule follows right below it."""
+    timed = {}
+    for line, following in zip(rules, rules[1:]):
+        timer = parse_timer(line)
+        if timer and following.strip() == timer[1]:
+            timed[timer[1]] = timer[0]
+    return timed
+
+
+def without_rules(rules, drop):
+    """Copy of rules without these rules and their timer lines."""
+    return [r for r in rules
+            if r.strip() not in drop and (parse_timer(r) or (None, None))[1] not in drop]
+
+
+def time_left(until):
+    minutes = max(1, math.ceil((until - utcnow()).total_seconds() / 60))
+    return f"noch {minutes} Min." if minutes <= 60 else f"noch {math.ceil(minutes / 60)} Std."
+
+
+def check(domain, client=None):
     """Ask AdGuard how it treats the domain."""
-    data = api("GET", "filtering/check_host", params={"name": domain}).json()
+    data = api("GET", "filtering/check_host", params=check_params(domain, client)).json()
     reason = data.get("reason", "")
     rules = data.get("rules") or []
     cnames = []
@@ -111,20 +180,32 @@ def check(domain):
                       if a.get("type") == "CNAME"]
     names = {0: "Eigene Filterregeln"}
     user_rules = set()
+    timed = {}
     if rules:
         status = api("GET", "filtering/status").json()
         user_rules = {r.strip() for r in status.get("user_rules") or []}
+        timed = timed_rules(status.get("user_rules") or [])
         for flt in status.get("filters") or []:
             names[flt["id"]] = flt["name"]
     matches = [{"text": r.get("text", ""),
-                "list": names.get(r.get("filter_list_id"), "Unbekannte Liste")}
+                "list": names.get(r.get("filter_list_id"), "Unbekannte Liste"),
+                "left": time_left(timed[r["text"]]) if r.get("text") in timed else None}
                for r in rules]
     # Only exceptions from the custom rules can be deleted, not those from allowlist subscriptions.
     removable = [m["text"] for m in matches
                  if reason == "NotFilteredWhiteList"
                  and m["text"].startswith("@@") and m["text"] in user_rules]
+    own = [r for r in removable if is_own_form(r, domain)]
     return {
         "removable": removable,
+        # Rules that may also match other addresses
+        "broad": [r for r in removable if r not in own],
+        # Temporary rules made by this app, replaced when the user chooses again
+        "timed": [r for r in own if r in timed],
+        # Preselected, so changing the duration does not silently widen the rule
+        "device_only": any(CLIENT_RE.search(r) for r in removable),
+        # Temporary or device-only exceptions can be changed
+        "changeable": any(r in timed or CLIENT_RE.search(r) for r in removable),
         "blocked": reason.startswith("Filtered"),
         "allowed": reason == "NotFilteredWhiteList",
         "reason": reason,
@@ -135,11 +216,11 @@ def check(domain):
     }
 
 
-def wait_until(domain, loaded, timeout=20):
+def wait_until(domain, loaded, client=None, timeout=20):
     """set_rules returns before AdGuard has rebuilt its filters, so poll."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if loaded(api("GET", "filtering/check_host", params={"name": domain}).json()):
+        if loaded(api("GET", "filtering/check_host", params=check_params(domain, client)).json()):
             return
         time.sleep(0.5)
 
@@ -152,11 +233,13 @@ def remove_user_rule(domain, rule):
     """Delete one custom rule and wait until AdGuard no longer applies it."""
     with rules_lock:
         rules = read_user_rules()
-        remaining = [r for r in rules if r.strip() != rule]
+        remaining = without_rules(rules, {rule})
         if remaining != rules:
             write_user_rules(remaining)
     # Another exception may still match, so wait for this rule only.
-    wait_until(domain, lambda data: all(r.get("text") != rule for r in data.get("rules") or []))
+    client = CLIENT_RE.search(rule)
+    wait_until(domain, lambda data: all(r.get("text") != rule for r in data.get("rules") or []),
+               client.group(1) if client else None)
 
 
 def send_ntfy(message):
@@ -189,8 +272,50 @@ def write_user_rules(rules):
     api("POST", "filtering/set_rules", json={"rules": rules})
 
 
-def allow_rule(domain, important):
-    return f"@@||{domain}^" + ("$important" if important else "")
+def allow_rule(domain, important, client=None):
+    modifiers = ["important"] if important else []
+    if client:
+        modifiers.append(f"client={client}")
+    return f"@@||{domain}^" + ("$" + ",".join(modifiers) if modifiers else "")
+
+
+def is_own_form(rule, domain):
+    """Is this a rule exactly as the app writes it for this domain?"""
+    client = CLIENT_RE.search(rule or "")
+    client = client.group(1) if client else None
+    return rule in (allow_rule(domain, False, client), allow_rule(domain, True, client))
+
+
+def expire_rules():
+    """Delete temporary exceptions whose time is up. Returns the deleted rules."""
+    now = utcnow()
+    with rules_lock:
+        rules = read_user_rules()
+        keep, expired = [], []
+        index = 0
+        while index < len(rules):
+            timer = parse_timer(rules[index])
+            if timer and timer[0] <= now:
+                # Delete the rule only if it still sits below its timer line.
+                if index + 1 < len(rules) and rules[index + 1].strip() == timer[1]:
+                    expired.append(timer[1])
+                    index += 1
+            else:
+                keep.append(rules[index])
+            index += 1
+        if keep != rules:
+            write_user_rules(keep)
+    return expired
+
+
+def expiry_loop():
+    while True:
+        try:
+            for rule in expire_rules():
+                app.logger.warning("Freigabe abgelaufen: %s", rule)
+        except Exception as exc:  # the thread must survive, the next round retries
+            app.logger.error("Abgelaufene Freigaben nicht entfernt: %s", exc)
+        time.sleep(EXPIRY_INTERVAL)
 
 
 def require_same_origin():
@@ -205,7 +330,8 @@ def render(url=None, domain=None, **kwargs):
 
 
 def show(url, domain, **kwargs):
-    return render(url, domain, info=check(domain), **kwargs)
+    client = client_ip()
+    return render(url, domain, info=check(domain, client), client=client, **kwargs)
 
 
 @app.route("/", methods=["GET"])
@@ -223,21 +349,47 @@ def index():
 def unblock():
     require_same_origin()
     url, domain = parse_shared(request.form.get("url"))
-    if not domain:
+    scope = request.form.get("scope", "all")
+    duration = request.form.get("duration", "")
+    client = client_ip()
+    if not domain or scope not in ("all", "device") or duration not in DURATIONS:
         abort(400)
+    if scope == "device" and not client:
+        abort(400)
+    only = client if scope == "device" else None
+    lifetime, label = DURATIONS[duration]
     with rules_lock:
-        matches = check(domain)["matches"]
-        important = any("$important" in m["text"] for m in matches)
-        rule = allow_rule(domain, important)
+        info = check(domain, client)
+        important = any("$important" in m["text"] for m in info["matches"])
+        rule = allow_rule(domain, important, only)
         rules = read_user_rules()
-        added = rule not in rules
-        if added:
-            write_user_rules(rules + [rule])
-    if added:
-        lists = ", ".join(sorted({m["list"] for m in matches}))
-        notify(f"{domain} freigegeben\nRegel: {rule}" + (f"\nBlockiert durch: {lists}" if lists else ""))
-    wait_until(domain, is_allowed)
-    return show(url, domain, done=True, added_rule=rule if added else None)
+        timed = timed_rules(rules)
+        # A permanent rule (maybe the user's own) is never turned into a temporary one.
+        permanent = rule in rules and rule not in timed
+        replaced = set() if permanent else {r for r in {rule, *info["timed"]} if r in timed}
+        changed = not permanent
+        if changed:
+            timer = [timer_line(utcnow() + lifetime, rule)] if lifetime else []
+            write_user_rules(without_rules(rules, replaced) + timer + [rule])
+    if changed:
+        lines = [f"{domain} freigegeben", f"Regel: {rule}"]
+        if only:
+            lines.append(f"Nur für: {only}")
+        if label:
+            lines.append(f"Dauer: {label}")
+        if info["blocked"]:
+            lists = ", ".join(sorted({m["list"] for m in info["matches"]}))
+            if lists:
+                lines.append(f"Blockiert durch: {lists}")
+        notify("\n".join(lines))
+    wait_until(domain, is_allowed, only)
+    summary = f"Nur dieses Gerät ({only})" if only else "Alle Geräte"
+    summary += f", {label}" if label and changed else ", dauerhaft"
+    if permanent and label:
+        summary += " (bestand schon dauerhaft)"
+    # Undo only what is new: after a change it could not restore the previous state.
+    added = changed and not replaced
+    return show(url, domain, done=True, summary=summary, added_rule=rule if added else None)
 
 
 @app.post("/undo")
@@ -245,7 +397,7 @@ def undo():
     require_same_origin()
     url, domain = parse_shared(request.form.get("url"))
     rule = request.form.get("rule")
-    if not domain or rule not in (allow_rule(domain, False), allow_rule(domain, True)):
+    if not domain or not is_own_form(rule, domain):
         abort(400)
     remove_user_rule(domain, rule)
     return show(url, domain, undone=True)
@@ -260,7 +412,7 @@ def remove():
         abort(400)
     rule = request.form.get("rule")
     # Never trust the form: AdGuard must currently apply this very exception.
-    removed = rule in check(domain)["removable"]
+    removed = rule in check(domain, client_ip())["removable"]
     if removed:
         remove_user_rule(domain, rule)
     return show(url, domain, undone=removed)
@@ -305,4 +457,8 @@ def headers(resp):
 if __name__ == "__main__":
     from waitress import serve
 
-    serve(app, host="0.0.0.0", port=5000, threads=8)
+    threading.Thread(target=expiry_loop, daemon=True).start()
+    # waitress drops X-Forwarded-For by default. Trusting it is fine here: a faked
+    # address only changes which device a rule names, never who may unblock.
+    serve(app, host="0.0.0.0", port=5000, threads=8, trusted_proxy="*",
+          trusted_proxy_headers={"x-forwarded-for"}, clear_untrusted_proxy_headers=True)

@@ -8,6 +8,8 @@ Eine automatische Blockseite ist bei HTTPS ohne Zertifikatswarnung nicht möglic
 
 - Zeigt, welche Liste und Regel die Domain blockiert, auch bei einer Weiterleitung (CNAME)
 - Trägt die Ausnahme `@@||domain^` in die eigenen Filterregeln ein; vorhandene Regeln bleiben erhalten
+- Gibt auf Wunsch nur für 1 oder 24 Stunden frei und löscht die Regel danach selbst
+- Gibt auf Wunsch nur für das anfragende Gerät frei (`$client=`)
 - Wartet, bis AdGuard Home die Regel geladen hat
 - Macht die Ausnahme auf Wunsch rückgängig und löscht bestehende Ausnahmen aus den eigenen Filterregeln
 - Meldet jede neue Ausnahme auf Wunsch an einen ntfy-Server
@@ -35,7 +37,7 @@ make test
 
 ## Sicherheitshinweis
 
-**Die Seite hat keine Anmeldung.** Wer sie erreicht, kann Domains für das ganze Netz freigeben. Betreibe sie nur im vertrauenswürdigen Netz oder hinter einem Reverse Proxy mit Anmeldung bzw. Zugriffsliste, und stelle sie nicht ins Internet.
+**Die Seite hat keine Anmeldung.** Wer sie erreicht, kann Domains für das ganze Netz freigeben. „Nur dieses Gerät“ ist eine Komfortfunktion, kein Zugriffsschutz. Betreibe sie nur im vertrauenswürdigen Netz oder hinter einem Reverse Proxy mit Anmeldung bzw. Zugriffsliste, und stelle sie nicht ins Internet.
 
 Dieses Projekt steht in keiner Verbindung zu AdGuard.
 

@@ -19,6 +19,32 @@ make deploy
 Der Proxy muss den `Host`-Header unverändert weitergeben (Standard beim Nginx Proxy Manager) und auf Port 443 laufen, sonst lehnt die App das Freigeben mit 403 ab.
 In AdGuard Home unter **Filter > DNS-Umschreibungen** den Namen auf den Proxy zeigen lassen.
 
+## Freigabe auf Zeit
+
+Über einer befristeten Regel steht in den eigenen Filterregeln eine Kommentarzeile:
+
+```text
+! adguard-unblock bis 2026-01-31T18:00:00Z: @@||shop.example.org^
+@@||shop.example.org^
+```
+
+Die App prüft alle 30 Sekunden und löscht abgelaufene Paare, nach einem Neustart sofort. Solange sie nicht läuft, bleibt die Freigabe bestehen. Die Zeit ist in UTC angegeben.
+
+- Die beiden Zeilen zusammen lassen. Steht die Regel nicht mehr direkt darunter, gilt sie als dauerhaft.
+- Eine schon dauerhaft vorhandene Regel wird nie befristet.
+- Geräte merken sich DNS-Antworten kurz, die Sperre greift dort eventuell erst einige Minuten später.
+
+## Nur dieses Gerät
+
+Die Regel bekommt `$client=<IP>`. Die IP steht in der App unter **Nur dieses**. Damit die Regel greift:
+
+- Die Adresse muss dieselbe sein, unter der das Gerät im Query Log von AdGuard Home erscheint. Fragt das Gerät über den Router oder per IPv6, die App erreicht es aber per IPv4, wirkt die Regel nicht.
+- Das Gerät sollte eine feste IP haben (DHCP-Reservierung).
+- Der Reverse Proxy muss `X-Forwarded-For` setzen (Standard beim Nginx Proxy Manager). Ohne Proxy zählt die Adresse der Verbindung.
+- AdGuard Home möglichst ab 0.107.63.
+
+Meldet die App nach dem Freigeben, dass AdGuard Home die Regel noch nicht geladen hat, und bleibt es dabei, ist meist die AdGuard-Version zu alt.
+
 ## Benachrichtigung (ntfy)
 
 In der `.env` die Adresse samt Topic eintragen und den Container neu erstellen (`make deploy`):
@@ -28,7 +54,7 @@ NTFY_URL=http://ntfy.example.org/adguard
 NTFY_TOKEN=tk_change-me    # nur bei geschütztem Topic
 ```
 
-Gemeldet werden Domain, Regel und blockierende Liste. Ein nicht erreichbarer ntfy-Server hält das Freigeben nicht auf, im Log steht dann eine Warnung.
+Gemeldet werden Domain, Regel und blockierende Liste, bei Bedarf Gerät und Dauer. Das Ablaufen wird nicht gemeldet. Ein nicht erreichbarer ntfy-Server hält das Freigeben nicht auf, im Log steht dann eine Warnung.
 Bei HTTPS mit eigener Zertifizierungsstelle die CA-Datei in den Container einhängen und `REQUESTS_CA_BUNDLE` auf ihren Pfad setzen.
 
 ## Android
