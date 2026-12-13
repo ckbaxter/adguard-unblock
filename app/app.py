@@ -34,6 +34,7 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # Form value -> (lifetime, label)
 DURATIONS = {"": (None, None), "1h": (timedelta(hours=1), "1 Stunde"),
              "24h": (timedelta(hours=24), "24 Stunden")}
+MAX_MINUTES = 7 * 24 * 60  # longest custom duration
 EXPIRY_INTERVAL = 30
 
 
@@ -157,7 +158,20 @@ def without_rules(rules, drop):
 
 def time_left(until):
     minutes = max(1, math.ceil((until - utcnow()).total_seconds() / 60))
-    return f"noch {minutes} Min." if minutes <= 60 else f"noch {math.ceil(minutes / 60)} Std."
+    if minutes <= 60:
+        return f"noch {minutes} Min."
+    hours, rest = divmod(minutes, 60)
+    return f"noch {hours} Std." + (f" {rest} Min." if rest else "")
+
+
+def parse_duration(choice, minutes):
+    """Return (lifetime, label) for the form values, or None if they are invalid."""
+    if choice != "custom":
+        return DURATIONS.get(choice)
+    if not re.fullmatch(r"[0-9]{1,5}", minutes) or not 1 <= int(minutes) <= MAX_MINUTES:
+        return None
+    count = int(minutes)
+    return timedelta(minutes=count), f"{count} {'Minute' if count == 1 else 'Minuten'}"
 
 
 def check(domain, client=None):
@@ -331,7 +345,8 @@ def render(url=None, domain=None, **kwargs):
 
 def show(url, domain, **kwargs):
     client = client_ip()
-    return render(url, domain, info=check(domain, client), client=client, **kwargs)
+    return render(url, domain, info=check(domain, client), client=client,
+                  max_minutes=MAX_MINUTES, **kwargs)
 
 
 @app.route("/", methods=["GET"])
@@ -350,14 +365,14 @@ def unblock():
     require_same_origin()
     url, domain = parse_shared(request.form.get("url"))
     scope = request.form.get("scope", "all")
-    duration = request.form.get("duration", "")
+    duration = parse_duration(request.form.get("duration", ""), request.form.get("minutes", "").strip())
     client = client_ip()
-    if not domain or scope not in ("all", "device") or duration not in DURATIONS:
+    if not domain or scope not in ("all", "device") or duration is None:
         abort(400)
     if scope == "device" and not client:
         abort(400)
     only = client if scope == "device" else None
-    lifetime, label = DURATIONS[duration]
+    lifetime, label = duration
     with rules_lock:
         info = check(domain, client)
         important = any("$important" in m["text"] for m in info["matches"])

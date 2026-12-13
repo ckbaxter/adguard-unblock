@@ -21,6 +21,8 @@ In AdGuard Home unter **Filter > DNS-Umschreibungen** den Namen auf den Proxy ze
 
 ## Freigabe auf Zeit
 
+Zur Wahl stehen 1 Stunde, 24 Stunden, dauerhaft oder **Eigene** mit 1 bis 10080 Minuten (7 Tage).
+
 Über einer befristeten Regel steht in den eigenen Filterregeln eine Kommentarzeile:
 
 ```text

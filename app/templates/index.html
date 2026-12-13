@@ -27,6 +27,9 @@
   fieldset input:checked+span{background:#8aadff;border-color:#8aadff;color:#0b1130;font-weight:600}
   fieldset input:checked+span small{color:inherit}
   fieldset input:focus-visible+span{outline:2px solid #e8ebff;outline-offset:2px}
+  .minutes{display:block;margin-top:.6rem;color:#b9c2f5;font-size:.85rem}
+  .minutes input{box-sizing:border-box;display:block;width:100%;margin-top:.3rem;padding:.8rem;border-radius:10px;border:1px solid #6b78c4;background:#121a3d;color:#e8ebff;font:17px system-ui,sans-serif}
+  form:not(:has(input[value=custom]:checked)) .minutes{display:none}
   button.quiet{background:transparent;color:#b9c2f5;border:1px solid #6b78c4}
 </style>
 </head>
@@ -79,10 +82,14 @@
       {% endif %}
       <fieldset>
         <legend>Wie lange?</legend>
-        <label><input type="radio" name="duration" value="1h"><span>1 Stunde</span></label>
-        <label><input type="radio" name="duration" value="24h"><span>24 Stunden</span></label>
+        <label><input type="radio" name="duration" value="1h"><span>1 Std.</span></label>
+        <label><input type="radio" name="duration" value="24h"><span>24 Std.</span></label>
+        <label><input type="radio" name="duration" value="custom"><span>Eigene</span></label>
         <label><input type="radio" name="duration" value="" checked><span>Dauerhaft</span></label>
       </fieldset>
+      <label class="minutes">Minuten
+        <input type="number" name="minutes" min="1" max="{{ max_minutes }}" step="1" inputmode="numeric" placeholder="z. B. 15">
+      </label>
       <button>{{ 'Freigabe ändern' if info.allowed else ('Freigeben' if info.blocked else 'Trotzdem freigeben') }}</button>
     </form>
     {% endif %}
@@ -123,6 +130,19 @@
     forms.forEach(f => f.querySelector("button").disabled = true);
     status.textContent = "Das kann ein paar Sekunden dauern.";
   }));
+  // The minutes field only counts while "Eigene" is selected.
+  forms.forEach(form => {
+    const minutes = form.elements.minutes;
+    if (!minutes) return;
+    const sync = event => {
+      const custom = form.elements.duration.value === "custom";
+      minutes.disabled = !custom;
+      minutes.required = custom;
+      if (custom && event) minutes.focus();
+    };
+    form.querySelectorAll("input[name=duration]").forEach(radio => radio.addEventListener("change", sync));
+    window.addEventListener("pageshow", () => sync());
+  });
   // Restore the buttons when the page comes back from the back/forward cache.
   window.addEventListener("pageshow", () => {
     forms.forEach(form => {

@@ -8,7 +8,7 @@ Eine automatische Blockseite ist bei HTTPS ohne Zertifikatswarnung nicht möglic
 
 - Zeigt, welche Liste und Regel die Domain blockiert, auch bei einer Weiterleitung (CNAME)
 - Trägt die Ausnahme `@@||domain^` in die eigenen Filterregeln ein; vorhandene Regeln bleiben erhalten
-- Gibt auf Wunsch nur für 1 oder 24 Stunden frei und löscht die Regel danach selbst
+- Gibt auf Wunsch nur für 1 Stunde, 24 Stunden oder eine eigene Zahl von Minuten frei und löscht die Regel danach selbst
 - Gibt auf Wunsch nur für das anfragende Gerät frei (`$client=`)
 - Wartet, bis AdGuard Home die Regel geladen hat
 - Macht die Ausnahme auf Wunsch rückgängig und löscht bestehende Ausnahmen aus den eigenen Filterregeln
