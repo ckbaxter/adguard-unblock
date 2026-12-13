@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+### Geändert
+- Beim Prüfen, Freigeben und Rückgängigmachen zeigt der Knopf einen Spinner und ist gesperrt, bis AdGuard Home geantwortet hat.
+
 ## [1.0.0] - 2026-12-13
 
 ### Hinzugefügt

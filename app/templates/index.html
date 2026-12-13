@@ -16,6 +16,9 @@
   small,code{color:#b9c2f5;font-size:.85rem}
   input[type=text]{box-sizing:border-box;width:100%;padding:.8rem;border-radius:10px;border:1px solid #6b78c4;background:#121a3d;color:inherit;font:inherit}
   button,a.btn{box-sizing:border-box;display:block;width:100%;padding:.9rem;margin-top:.8rem;border:0;border-radius:999px;background:#8aadff;color:#0b1130;font:600 1rem system-ui,sans-serif;text-align:center;text-decoration:none}
+  button:disabled{opacity:.7}
+  .spin{display:inline-block;width:1em;height:1em;margin-right:.5em;vertical-align:-.15em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
   button.quiet{background:transparent;color:#b9c2f5;border:1px solid #6b78c4}
 </style>
 </head>
@@ -46,7 +49,7 @@
     <a class="btn" id="open" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
     <p><small id="hint">Falls noch die Fehlerseite kommt: ein paar Sekunden warten und neu laden.</small></p>
     {% if added_rule %}
-    <form method="post" action="/undo">
+    <form method="post" action="/undo" data-busy="Ausnahme wird entfernt …">
       <input type="hidden" name="url" value="{{ url }}">
       <input type="hidden" name="rule" value="{{ added_rule }}">
       <button class="quiet">Rückgängig</button>
@@ -54,7 +57,7 @@
     {% endif %}
   {% else %}
     {% if not info.allowed %}
-    <form method="post" action="/unblock">
+    <form method="post" action="/unblock" data-busy="Wird freigegeben …">
       <input type="hidden" name="url" value="{{ url }}">
       <button>{{ 'Freigeben' if info.blocked else 'Trotzdem freigeben' }}</button>
     </form>
@@ -63,14 +66,39 @@
   {% endif %}
 {% else %}
   <h1>Seite freigeben</h1>
-  <form method="get" action="/">
+  <form method="get" action="/" data-busy="Wird geprüft …">
     <input type="text" name="url" placeholder="Adresse oder Domain" autocapitalize="none" autocomplete="off">
     <button>Prüfen</button>
   </form>
   <p><small>Oder im Browser auf „Teilen“ tippen und „Freigeben“ wählen.</small></p>
 {% endif %}
+<p role="status" id="status"></p>
 <p><small>Version {{ version }}</small></p>
 </main>
+<script>
+  // Feedback while the server waits for AdGuard Home; also blocks double taps.
+  const forms = document.querySelectorAll("form[data-busy]");
+  const status = document.getElementById("status");
+  forms.forEach(form => form.addEventListener("submit", () => {
+    const button = form.querySelector("button");
+    button.dataset.label = button.textContent;
+    const spinner = document.createElement("span");
+    spinner.className = "spin";
+    spinner.setAttribute("aria-hidden", "true");
+    button.replaceChildren(spinner, form.dataset.busy);
+    forms.forEach(f => f.querySelector("button").disabled = true);
+    status.textContent = "Das kann ein paar Sekunden dauern.";
+  }));
+  // Restore the buttons when the page comes back from the back/forward cache.
+  window.addEventListener("pageshow", () => {
+    forms.forEach(form => {
+      const button = form.querySelector("button");
+      button.disabled = false;
+      if (button.dataset.label) button.textContent = button.dataset.label;
+    });
+    status.textContent = "";
+  });
+</script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");</script>
 </body>
 </html>
