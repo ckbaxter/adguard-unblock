@@ -12,6 +12,7 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ### Geändert
 - Neues Design mit hellem und dunklem Modus (folgt dem System), eigener Schrift (Geist, OFL) und Restzeit-Anzeige.
+- Neues App-Icon: weißes Schild auf Grün, auch für runde Android-Masken.
 
 ## [1.3.0] - 2026-12-13
 
