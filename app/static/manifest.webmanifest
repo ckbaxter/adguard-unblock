@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "AdGuard Freigeben",
+  "short_name": "Freigeben",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121a3d",
+  "theme_color": "#121a3d",
+  "icons": [
+    {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {"title": "title", "text": "text", "url": "url"}
+  }
+}

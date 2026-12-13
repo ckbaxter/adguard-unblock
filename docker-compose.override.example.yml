@@ -1,0 +1,13 @@
+# Vorlage für eigene Ergänzungen. Kopieren nach docker-compose.override.yml (steht in .gitignore) und anpassen.
+# Docker Compose liest diese Datei automatisch zusätzlich zur docker-compose.yml.
+#
+# Beispiel: Reverse Proxy läuft als Container auf demselben Host. Dann beide in ein gemeinsames Netz hängen
+# und im Proxy http://adguard-unblock:5000 als Ziel eintragen.
+
+services:
+  adguard-unblock:
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true

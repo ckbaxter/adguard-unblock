@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121a3d">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<title>Freigeben</title>
+<style>
+  body{margin:0;font:17px/1.45 system-ui,sans-serif;background:#121a3d;color:#e8ebff}
+  main{max-width:30rem;margin:0 auto;padding:1.5rem 1rem}
+  h1{font-size:1.4rem;margin:0 0 1rem;overflow-wrap:anywhere}
+  .card{background:#1e264c;border-radius:14px;padding:1rem;margin-bottom:1rem;overflow-wrap:anywhere}
+  .bad{border-left:5px solid #ff8a80}.good{border-left:5px solid #7ddc9a}
+  small,code{color:#b9c2f5;font-size:.85rem}
+  input[type=text]{box-sizing:border-box;width:100%;padding:.8rem;border-radius:10px;border:1px solid #6b78c4;background:#121a3d;color:inherit;font:inherit}
+  button,a.btn{box-sizing:border-box;display:block;width:100%;padding:.9rem;margin-top:.8rem;border:0;border-radius:999px;background:#8aadff;color:#0b1130;font:600 1rem system-ui,sans-serif;text-align:center;text-decoration:none}
+  button.quiet{background:transparent;color:#b9c2f5;border:1px solid #6b78c4}
+</style>
+</head>
+<body>
+<main>
+{% if error %}<div class="card bad">{{ error }}</div>{% endif %}
+
+{% if domain %}
+  <h1>{{ domain }}</h1>
+  {% if done and info.allowed %}
+    <div class="card good">Freigegeben.</div>
+  {% elif done %}
+    <div class="card">Regel gespeichert, AdGuard hat sie aber noch nicht geladen. Kurz warten, dann die Seite öffnen.</div>
+  {% elif info.blocked %}
+    <div class="card bad">
+      Blockiert{% if info.service %} (Dienst: {{ info.service }}){% endif %}
+      {% if info.cnames %}<br><small>Weiterleitung auf {{ info.cnames|join(', ') }}</small>{% endif %}
+      {% for m in info.matches %}<br><small>{{ m.list }}</small><br><code>{{ m.text }}</code>{% else %}<br><small>{{ info.reason }}</small>{% endfor %}
+    </div>
+  {% elif info.allowed %}
+    <div class="card good">Steht bereits auf der Ausnahmeliste.</div>
+  {% else %}
+    <div class="card">AdGuard blockiert diese Domain nicht direkt. {% if info.log_failed %}Das Query Log hat nicht geantwortet.{% else %}In den neuesten Log-Einträgen steht dafür auch kein Block.{% endif %}</div>
+  {% endif %}
+  {% if undone %}<div class="card">Ausnahme wieder entfernt.</div>{% endif %}
+
+  {% if done %}
+    <a class="btn" id="open" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
+    <p><small id="hint">Falls noch die Fehlerseite kommt: ein paar Sekunden warten und neu laden.</small></p>
+    {% if added_rule %}
+    <form method="post" action="/undo">
+      <input type="hidden" name="url" value="{{ url }}">
+      <input type="hidden" name="rule" value="{{ added_rule }}">
+      <button class="quiet">Rückgängig</button>
+    </form>
+    {% endif %}
+  {% else %}
+    {% if not info.allowed %}
+    <form method="post" action="/unblock">
+      <input type="hidden" name="url" value="{{ url }}">
+      <button>{{ 'Freigeben' if info.blocked else 'Trotzdem freigeben' }}</button>
+    </form>
+    {% endif %}
+    <a class="btn" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
+  {% endif %}
+{% else %}
+  <h1>Seite freigeben</h1>
+  <form method="get" action="/">
+    <input type="text" name="url" placeholder="Adresse oder Domain" autocapitalize="none" autocomplete="off">
+    <button>Prüfen</button>
+  </form>
+  <p><small>Oder im Browser auf „Teilen“ tippen und „Freigeben“ wählen.</small></p>
+{% endif %}
+<p><small>Version {{ version }}</small></p>
+</main>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");</script>
+</body>
+</html>

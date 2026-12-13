@@ -1,0 +1,120 @@
+name: Docker-Image bauen
+
+# Führt die Tests aus, baut das Image bei Änderungen an der Anwendung und veröffentlicht es in der
+# GitHub Container Registry (ghcr.io/<owner>/adguard-unblock). Das Image entsteht nur bei grünen Tests.
+#
+#   Push auf main (app/, VERSION, dieser Workflow)  ->  Tags: latest, sha-<kurz>
+#   Git-Tag vX.Y.Z                                  ->  Tags: X.Y.Z, X.Y, latest
+#   Pull Request (app/, VERSION)                    ->  nur bauen, nichts veröffentlichen
+#   Manuell (Actions -> Run workflow)               ->  wie Push auf main
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+    paths:
+      - "app/**"
+      - "tests/**"
+      - "requirements-dev.txt"
+      - "VERSION"
+      - ".github/workflows/docker-image.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "tests/**"
+      - "requirements-dev.txt"
+      - "VERSION"
+      - ".github/workflows/docker-image.yml"
+  workflow_dispatch:
+
+# Pro Branch/Tag nur ein Lauf; ein neuerer Push bricht den laufenden Build ab.
+concurrency:
+  group: docker-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Repo auschecken
+        uses: actions/checkout@v7
+
+      - name: Python einrichten
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: |
+            app/requirements.txt
+            requirements-dev.txt
+
+      - name: Abhängigkeiten installieren
+        run: pip install -r requirements-dev.txt
+
+      - name: Tests ausführen
+        run: python -m pytest -q
+
+  build:
+    needs: [test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Repo auschecken
+        uses: actions/checkout@v7
+
+      - name: Version bestimmen
+        id: ver
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} passt nicht zur Datei VERSION (${version})"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Buildx einrichten
+        uses: docker/setup-buildx-action@v4
+
+      - name: Bei ghcr.io anmelden
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image-Tags festlegen
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-,format=short,enable=${{ github.ref_type == 'branch' }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ github.ref_type == 'tag' }}
+          labels: |
+            org.opencontainers.image.title=AdGuard Unblock
+            org.opencontainers.image.licenses=MIT
+
+      - name: Image bauen und veröffentlichen
+        uses: docker/build-push-action@v7
+        with:
+          context: ./app
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: |
+            VERSION=${{ steps.ver.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

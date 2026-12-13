@@ -1,0 +1,14 @@
+# Changelog
+
+Alle nennenswerten Änderungen stehen hier. Das Format folgt
+[Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionierung
+[Semantic Versioning](https://semver.org/lang/de/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-13
+
+### Hinzugefügt
+- Blockierte Adresse per Teilen-Menü (Android-PWA) oder Kurzbefehl (iPadOS) an die App schicken.
+- Anzeige der blockierenden Liste und Regel, auch bei Blocks über eine Weiterleitung (CNAME, aus dem Query Log).
+- Domain freigeben, warten bis AdGuard Home die Regel geladen hat, Seite öffnen, Ausnahme rückgängig machen.

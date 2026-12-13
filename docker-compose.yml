@@ -1,0 +1,27 @@
+# AdGuard Unblock: blockierte Domains per Teilen-Menü freigeben, ein Container.
+# Angepasst wird nur über .env; eigene Ergänzungen gehören in docker-compose.override.yml.
+
+name: adguard-unblock
+
+services:
+  adguard-unblock:
+    image: ${ADGUARD_UNBLOCK_IMAGE:-ghcr.io/ckbaxter/adguard-unblock}:${ADGUARD_UNBLOCK_IMAGE_TAG:-latest}
+    container_name: adguard-unblock
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-5443}:5000"
+    env_file:
+      - .env
+    # Härtung: Der Container schreibt nichts.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

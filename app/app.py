@@ -1,0 +1,252 @@
+"""Share a blocked URL to this app and allow its domain in AdGuard Home."""
+import ipaddress
+import os
+import re
+import threading
+import time
+from urllib.parse import urlsplit
+
+import requests
+from flask import Flask, abort, render_template, request, send_from_directory
+
+ADGUARD_URL = os.environ["ADGUARD_URL"].rstrip("/")
+AUTH = (os.environ["ADGUARD_USER"], os.environ["ADGUARD_PASSWORD"])
+TIMEOUT = 10
+
+VERSION = os.environ.get("ADGUARD_UNBLOCK_VERSION", "dev")
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+rules_lock = threading.Lock()
+
+URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
+LABEL_RE = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
+
+
+class AdGuardError(Exception):
+    pass
+
+
+def api(method, path, **kwargs):
+    try:
+        resp = requests.request(method, f"{ADGUARD_URL}/control/{path}",
+                                auth=AUTH, timeout=TIMEOUT, **kwargs)
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        raise AdGuardError(f"AdGuard nicht erreichbar oder Login falsch: {exc}") from exc
+    return resp
+
+
+def normalize_domain(host):
+    """Return a safe ASCII domain or None (prevents rule injection)."""
+    host = (host or "").strip().rstrip(".").lower()
+    try:
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return None
+    try:
+        ipaddress.ip_address(host)
+        return None
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if len(host) > 253 or len(labels) < 2 or not all(LABEL_RE.match(x) for x in labels):
+        return None
+    return host
+
+
+def parse_shared(*values):
+    """Android often puts the URL into 'text' instead of 'url'."""
+    values = [v.strip() for v in values if v and v.strip()]
+    for value in values:
+        match = URL_RE.search(value)
+        if match:
+            url = match.group(0)
+            try:
+                domain = normalize_domain(urlsplit(url).hostname)
+            except ValueError:
+                continue
+            if domain:
+                return url, domain
+    for value in values:
+        domain = normalize_domain(value)
+        if domain:
+            return f"https://{domain}", domain
+    return None, None
+
+
+def logged_block(domain):
+    """Latest blocked query log entry. check_host misses blocks via CNAME."""
+    # No "search" parameter: searching a large log can exceed the timeout.
+    # The block just happened, so the newest entries are enough.
+    data = api("GET", "querylog", params={"limit": 1000}).json()
+    names = {domain, f"www.{domain}"}
+    for entry in data.get("data") or []:  # newest first
+        name = (entry.get("question") or {}).get("name", "").rstrip(".").lower()
+        if name in names and entry.get("reason", "").startswith("Filtered"):
+            return entry
+    return None
+
+
+def check(domain):
+    """Ask AdGuard how it treats the domain."""
+    data = api("GET", "filtering/check_host", params={"name": domain}).json()
+    reason = data.get("reason", "")
+    rules = data.get("rules") or []
+    cnames = []
+    log_failed = False
+    if not reason.startswith("Filtered") and reason != "NotFilteredWhiteList":
+        try:
+            entry = logged_block(domain)
+        except AdGuardError as exc:  # optional lookup, must not break the page
+            app.logger.warning("Query Log: %s", exc)
+            entry, log_failed = None, True
+        if entry:
+            data, reason = entry, entry["reason"]
+            rules = entry.get("rules") or []
+            cnames = [a["value"].rstrip(".") for a in entry.get("original_answer") or []
+                      if a.get("type") == "CNAME"]
+    names = {0: "Eigene Filterregeln"}
+    if rules:
+        status = api("GET", "filtering/status").json()
+        for flt in status.get("filters") or []:
+            names[flt["id"]] = flt["name"]
+    matches = [{"text": r.get("text", ""),
+                "list": names.get(r.get("filter_list_id"), "Unbekannte Liste")}
+               for r in rules]
+    return {
+        "blocked": reason.startswith("Filtered"),
+        "allowed": reason == "NotFilteredWhiteList",
+        "reason": reason,
+        "service": data.get("service_name"),
+        "matches": matches,
+        "cnames": cnames,
+        "log_failed": log_failed,
+    }
+
+
+def wait_until_loaded(domain, allowed, timeout=20):
+    """set_rules returns before AdGuard has rebuilt its filters, so poll."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        data = api("GET", "filtering/check_host", params={"name": domain}).json()
+        if (data.get("reason") == "NotFilteredWhiteList") == allowed:
+            return
+        time.sleep(0.5)
+
+
+def read_user_rules():
+    data = api("GET", "filtering/status").json()
+    # set_rules replaces the whole list: never write if reading looks wrong.
+    if "user_rules" not in data:
+        raise AdGuardError("Antwort ohne 'user_rules', es wurde nichts geändert.")
+    return list(data["user_rules"] or [])
+
+
+def write_user_rules(rules):
+    api("POST", "filtering/set_rules", json={"rules": rules})
+
+
+def allow_rule(domain, important):
+    return f"@@||{domain}^" + ("$important" if important else "")
+
+
+def require_same_origin():
+    """Other websites must not be able to trigger changes."""
+    origin = request.headers.get("Origin", "")
+    if urlsplit(origin).netloc != request.host:
+        abort(403)
+
+
+def render(url=None, domain=None, **kwargs):
+    return render_template("index.html", url=url, domain=domain, **kwargs)
+
+
+def show(url, domain, **kwargs):
+    return render(url, domain, info=check(domain), **kwargs)
+
+
+@app.route("/", methods=["GET"])
+@app.route("/share", methods=["GET", "POST"])
+def index():
+    src = request.values
+    url, domain = parse_shared(src.get("url"), src.get("text"), src.get("title"))
+    if domain:
+        return show(url, domain)
+    error = "Keine gültige Adresse erkannt." if any(src.values()) else None
+    return render(error=error)
+
+
+@app.post("/unblock")
+def unblock():
+    require_same_origin()
+    url, domain = parse_shared(request.form.get("url"))
+    if not domain:
+        abort(400)
+    with rules_lock:
+        important = any("$important" in m["text"] for m in check(domain)["matches"])
+        rule = allow_rule(domain, important)
+        rules = read_user_rules()
+        added = rule not in rules
+        if added:
+            write_user_rules(rules + [rule])
+    wait_until_loaded(domain, allowed=True)
+    return show(url, domain, done=True, added_rule=rule if added else None)
+
+
+@app.post("/undo")
+def undo():
+    require_same_origin()
+    url, domain = parse_shared(request.form.get("url"))
+    rule = request.form.get("rule")
+    if not domain or rule not in (allow_rule(domain, False), allow_rule(domain, True)):
+        abort(400)
+    with rules_lock:
+        rules = read_user_rules()
+        if rule in rules:
+            rules.remove(rule)
+            write_user_rules(rules)
+    wait_until_loaded(domain, allowed=False)
+    return show(url, domain, undone=True)
+
+
+@app.errorhandler(AdGuardError)
+def adguard_error(exc):
+    app.logger.error("%s", exc)
+    return render(error=str(exc)), 502
+
+
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok", "version": VERSION}
+
+
+@app.context_processor
+def template_globals():
+    return {"version": VERSION}
+
+
+@app.get("/sw.js")
+def service_worker():
+    return send_from_directory("static", "sw.js", mimetype="application/javascript")
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return send_from_directory("static", "manifest.webmanifest",
+                               mimetype="application/manifest+json")
+
+
+@app.after_request
+def headers(resp):
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    if request.path in ("/", "/share", "/unblock", "/undo"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+if __name__ == "__main__":
+    from waitress import serve
+
+    serve(app, host="0.0.0.0", port=5000, threads=8)
