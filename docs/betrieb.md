@@ -26,7 +26,7 @@ Zur Wahl stehen 1 Stunde, 24 Stunden, dauerhaft oder **Eigene** mit 1 bis 10080 
 Über einer befristeten Regel steht in den eigenen Filterregeln eine Kommentarzeile:
 
 ```text
-! adguard-unblock bis 2026-01-31T18:00:00Z: @@||shop.example.org^
+! adguard-unblock bis 2026-01-31T18:00:00Z seit 2026-01-31T17:00:00Z: @@||shop.example.org^
 @@||shop.example.org^
 ```
 
@@ -38,7 +38,7 @@ Die App prüft alle 30 Sekunden und löscht abgelaufene Paare, nach einem Neusta
 
 ## Nur dieses Gerät
 
-Die Regel bekommt `$client=<IP>`. Die IP steht in der App unter **Nur dieses**. Damit die Regel greift:
+Die Regel bekommt `$client=<IP>`. Die IP steht in der App unter **Nur dieses Gerät**. Damit die Regel greift:
 
 - Die Adresse muss dieselbe sein, unter der das Gerät im Query Log von AdGuard Home erscheint. Fragt das Gerät über den Router oder per IPv6, die App erreicht es aber per IPv4, wirkt die Regel nicht.
 - Das Gerät sollte eine feste IP haben (DHCP-Reservierung).

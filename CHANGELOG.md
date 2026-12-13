@@ -10,6 +10,9 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 - Freigabe auf Zeit: 1 Stunde, 24 Stunden, eigene Minutenzahl (bis 7 Tage) oder dauerhaft. Abgelaufene Regeln löscht die App selbst.
 - Freigabe nur für das anfragende Gerät (`$client=<IP>`).
 
+### Geändert
+- Neues Design mit hellem und dunklem Modus (folgt dem System), eigener Schrift (Geist, OFL) und Restzeit-Anzeige.
+
 ## [1.3.0] - 2026-12-13
 
 ### Hinzugefügt

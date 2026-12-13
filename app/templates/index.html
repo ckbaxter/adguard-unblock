@@ -2,155 +2,268 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#121a3d">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1013" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
 <title>Freigeben</title>
 <style>
-  body{margin:0;font:17px/1.45 system-ui,sans-serif;background:#121a3d;color:#e8ebff}
-  main{max-width:30rem;margin:0 auto;padding:1.5rem 1rem}
-  h1{font-size:1.4rem;margin:0 0 1rem;overflow-wrap:anywhere}
-  .card{background:#1e264c;border-radius:14px;padding:1rem;margin-bottom:1rem;overflow-wrap:anywhere}
-  .bad{border-left:5px solid #ff8a80}.good{border-left:5px solid #7ddc9a}
-  small,code{color:#b9c2f5;font-size:.85rem}
-  input[type=text]{box-sizing:border-box;width:100%;padding:.8rem;border-radius:10px;border:1px solid #6b78c4;background:#121a3d;color:inherit;font:inherit}
-  button,a.btn{box-sizing:border-box;display:block;width:100%;padding:.9rem;margin-top:.8rem;border:0;border-radius:999px;background:#8aadff;color:#0b1130;font:600 1rem system-ui,sans-serif;text-align:center;text-decoration:none}
+  @font-face{font-family:Geist;src:url(/static/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
+  :root{color-scheme:light dark;--bg:#f3f4f6;--card:#fff;--ink:#11151a;--muted:#55606d;--track:#e9ebef;--line:#dde1e7;--sel:#fff;--accent:#0e6b4c;--on:#fff;--bad:#a92d22;--badbg:#fbe9e7;--goodbg:#e3f3ec}
+  @media (prefers-color-scheme:dark){:root{--bg:#0d1013;--card:#171b20;--ink:#f1f3f5;--muted:#a5aebb;--track:#232930;--line:#2e353e;--sel:#3a434f;--accent:#41d69a;--on:#052417;--bad:#ff9d92;--badbg:#3a1c1a;--goodbg:#12301f}}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.45 Geist,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:30rem;min-height:100vh;min-height:100dvh;margin:0 auto;display:flex;flex-direction:column}
+  header{padding:1.5rem 1.5rem 0}
+  header a{display:inline-flex;align-items:center;gap:.6rem;color:inherit;text-decoration:none;font-size:.9rem;font-weight:600}
+  header svg{color:var(--accent)}
+  h1{margin:0;font-size:1.9rem;line-height:1.15;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+  .hero{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:.75rem;padding:1.5rem}
+  .hero.center{align-items:center;text-align:center}
+  .muted{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+  code{display:inline-block;max-width:100%;padding:.35rem .6rem;border:1px solid var(--line);border-radius:8px;color:var(--muted);font:.8rem ui-monospace,monospace;overflow-wrap:anywhere;text-align:left}
+  .pill{display:inline-flex;align-items:center;gap:.5rem;padding:.35rem .8rem;border-radius:999px;background:var(--track);color:var(--muted);font-size:.8rem;font-weight:600}
+  .pill.bad{background:var(--badbg);color:var(--bad)}
+  .status{width:5.5rem;height:5.5rem;border-radius:28px;display:flex;align-items:center;justify-content:center;background:var(--goodbg);color:var(--accent)}
+  .rows{align-self:stretch;margin:.5rem 0 0;padding:.4rem 1.1rem;border-radius:20px;background:var(--card);text-align:left}
+  .rows div{display:flex;justify-content:space-between;align-items:center;gap:1rem;min-height:3rem}
+  .rows dt{color:var(--muted)}
+  .rows dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+  .bar{align-self:stretch;height:8px;margin:.25rem 1.5rem;border-radius:999px;background:var(--track);overflow:hidden}
+  .bar div{height:100%;background:var(--accent)}
+  .note{align-self:stretch;margin:0;padding:1rem 1.1rem;border-radius:18px;background:var(--track);color:var(--muted);font-size:.9rem;text-align:left;overflow-wrap:anywhere}
+  .note.bad{background:var(--badbg);color:var(--bad)}
+  .note strong{color:var(--ink)}
+  .sheet{display:flex;flex-direction:column;gap:1rem;padding:1.5rem 1.25rem calc(1rem + env(safe-area-inset-bottom));background:var(--card);border-radius:28px 28px 0 0;box-shadow:0 -8px 32px rgba(0,0,0,.08)}
+  .actions{display:flex;flex-direction:column;gap:.5rem;padding:0 1.25rem calc(1rem + env(safe-area-inset-bottom))}
+  .sheet .actions{padding:0}
+  form{margin:0;display:flex;flex-direction:column;gap:1rem}
+  fieldset{border:0;margin:0;padding:0;min-width:0}
+  legend,.label{padding:0;margin-bottom:.5rem;color:var(--muted);font-size:.8rem;font-weight:600}
+  .seg{display:flex;gap:4px;padding:4px;background:var(--track);border-radius:16px}
+  .seg label{flex:1;display:flex;position:relative}
+  .seg input{position:absolute;opacity:0}
+  .seg span{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:44px;padding:.3rem .2rem;border-radius:12px;color:var(--muted);font-size:.875rem;font-weight:500;line-height:1.25;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+  .seg small{font-size:.72rem;font-weight:400}
+  .seg input:checked+span{background:var(--sel);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+  .seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+  .stepper{display:flex;gap:.5rem;margin-top:.6rem}
+  .stepper button{width:3.5rem;flex:none}
+  .stepper label{flex:1;display:flex;justify-content:center;align-items:center;gap:.4rem;min-height:3rem;border:2px solid var(--accent);border-radius:16px;color:var(--muted);font-size:.9rem}
+  .stepper input{width:4.5rem;border:0;background:transparent;color:var(--ink);font:600 1.35rem Geist,system-ui,sans-serif;text-align:right;appearance:textfield;-moz-appearance:textfield}
+  .stepper input::-webkit-inner-spin-button{-webkit-appearance:none}
+  form:not(:has(input[value=custom]:checked)) .stepper{display:none}
+  .text{width:100%;min-height:3.5rem;padding:0 1.1rem;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);font:1.05rem Geist,system-ui,sans-serif}
+  button,.btn{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;min-height:3rem;padding:.6rem 1rem;border:1px solid var(--line);border-radius:16px;background:transparent;color:var(--ink);font:500 .95rem Geist,system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+  .primary{min-height:3.5rem;border:0;border-radius:18px;background:var(--accent);color:var(--on);font-size:1rem;font-weight:600}
+  .link{min-height:2.75rem;border:0;color:var(--muted);font-size:.9rem}
+  .danger{border:0;color:var(--bad)}
   button:disabled{opacity:.7}
-  .spin{display:inline-block;width:1em;height:1em;margin-right:.5em;vertical-align:-.15em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+  details summary{display:flex;align-items:center;justify-content:center;min-height:3rem;border:1px solid var(--line);border-radius:16px;font-weight:500;cursor:pointer;list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  details[open] summary{margin-bottom:1rem}
+  footer{padding:0 1.5rem 1.25rem;color:var(--muted);font-size:.75rem;text-align:center}
+  #status{margin:0;padding:0 1.5rem .5rem;color:var(--muted);font-size:.85rem;text-align:center}
+  #status:empty{display:none}
+  .spin{display:inline-block;width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
-  fieldset{border:0;margin:.8rem 0 0;padding:0;display:flex;gap:.4rem}
-  legend{color:#b9c2f5;font-size:.85rem;padding:0;margin-bottom:.3rem}
-  fieldset label{flex:1;display:flex}
-  fieldset input{position:absolute;opacity:0}
-  fieldset span{flex:1;display:flex;flex-direction:column;justify-content:center;padding:.6rem .3rem;border:1px solid #6b78c4;border-radius:10px;text-align:center;font-size:.95rem}
-  fieldset input:checked+span{background:#8aadff;border-color:#8aadff;color:#0b1130;font-weight:600}
-  fieldset input:checked+span small{color:inherit}
-  fieldset input:focus-visible+span{outline:2px solid #e8ebff;outline-offset:2px}
-  .minutes{display:block;margin-top:.6rem;color:#b9c2f5;font-size:.85rem}
-  .minutes input{box-sizing:border-box;display:block;width:100%;margin-top:.3rem;padding:.8rem;border-radius:10px;border:1px solid #6b78c4;background:#121a3d;color:#e8ebff;font:17px system-ui,sans-serif}
-  form:not(:has(input[value=custom]:checked)) .minutes{display:none}
-  button.quiet{background:transparent;color:#b9c2f5;border:1px solid #6b78c4}
 </style>
 </head>
 <body>
-<main>
-{% if error %}<div class="card bad">{{ error }}</div>{% endif %}
+{% macro icon(name) -%}
+<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == "clock" %}<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path>{% else %}<path d="M5 12.5l4.5 4.5L19 7.5"></path>{% endif -%}
+</svg>
+{%- endmacro %}
 
-{% if domain %}
-  <h1>{{ domain }}</h1>
-  {% if done and info.allowed %}
-    <div class="card good">Freigegeben.<br><small>{{ summary }}</small></div>
-  {% elif done %}
-    <div class="card">Regel gespeichert, AdGuard hat sie aber noch nicht geladen. Kurz warten, dann die Seite öffnen.</div>
-  {% elif info.blocked %}
-    <div class="card bad">
-      Blockiert{% if info.service %} (Dienst: {{ info.service }}){% endif %}
-      {% if info.cnames %}<br><small>Weiterleitung auf {{ info.cnames|join(', ') }}</small>{% endif %}
-      {% for m in info.matches %}<br><small>{{ m.list }}</small><br><code>{{ m.text }}</code>{% else %}<br><small>{{ info.reason }}</small>{% endfor %}
+{% macro choose(label) %}
+<form method="post" action="/unblock" data-busy="Wird freigegeben …">
+  <input type="hidden" name="url" value="{{ url }}">
+  {% if client %}
+  <fieldset>
+    <legend>Für wen</legend>
+    <div class="seg">
+      <label><input type="radio" name="scope" value="all" {{ '' if info.device_only else 'checked' }}><span>Alle Geräte</span></label>
+      <label><input type="radio" name="scope" value="device" {{ 'checked' if info.device_only }}><span>Nur dieses Gerät<small>{{ client }}</small></span></label>
     </div>
-  {% elif info.allowed %}
-    <div class="card good">
-      Steht bereits auf der Ausnahmeliste.
-      {% for m in info.matches %}<br><small>{{ m.list }}{% if m.left %}, {{ m.left }}{% endif %}</small><br><code>{{ m.text }}</code>{% endfor %}
-    </div>
-  {% else %}
-    <div class="card">AdGuard blockiert diese Domain nicht direkt. {% if info.log_failed %}Das Query Log hat nicht geantwortet.{% else %}In den neuesten Log-Einträgen steht dafür auch kein Block.{% endif %}</div>
+  </fieldset>
   {% endif %}
-  {% if undone %}<div class="card">Ausnahme entfernt.</div>{% endif %}
+  <fieldset>
+    <legend>Wie lange</legend>
+    <div class="seg">
+      <label><input type="radio" name="duration" value="1h"><span>1 Std.</span></label>
+      <label><input type="radio" name="duration" value="24h"><span>24 Std.</span></label>
+      <label><input type="radio" name="duration" value="custom"><span>Eigene</span></label>
+      <label><input type="radio" name="duration" value="" checked><span>Immer</span></label>
+    </div>
+    <div class="stepper">
+      <button type="button" data-step="-5" aria-label="5 Minuten weniger">−</button>
+      <label><input type="number" name="minutes" min="1" max="{{ max_minutes }}" step="1" inputmode="numeric" value="30" aria-label="Minuten">Minuten</label>
+      <button type="button" data-step="5" aria-label="5 Minuten mehr">+</button>
+    </div>
+  </fieldset>
+  <button type="submit" class="primary" data-base="{{ label }}">{{ label }}</button>
+</form>
+{% endmacro %}
 
-  {% if done %}
-    <a class="btn" id="open" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
-    <p><small id="hint">Falls noch die Fehlerseite kommt: ein paar Sekunden warten und neu laden.</small></p>
+<main>
+<header>
+  <a href="/">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z"></path><path d="M9 12l2 2 4-4"></path></svg>
+    AdGuard Unblock
+  </a>
+</header>
+
+{% if not domain %}
+  <div class="hero">
+    {% if error %}<p class="note bad">{{ error }}</p>{% endif %}
+    <h1>Welche Seite ist blockiert?</h1>
+    <form method="get" action="/" data-busy="Wird geprüft …" style="align-self:stretch">
+      <label class="label" style="margin:0">Adresse oder Domain
+        <input class="text" type="text" name="url" placeholder="example.org" autocapitalize="none" autocomplete="off" style="margin-top:.5rem">
+      </label>
+      <button type="submit" class="primary">Prüfen</button>
+    </form>
+    <p class="note">Schneller geht es im Browser: auf <strong>Teilen</strong> tippen und <strong>Freigeben</strong> wählen.</p>
+  </div>
+  <footer>Version {{ version }}</footer>
+
+{% elif done %}
+  <div class="hero center">
+    <div class="status">{{ icon("check" if info.allowed else "clock") }}</div>
+    <h1>{{ 'Freigegeben' if info.allowed else 'Gleich freigegeben' }}</h1>
+    <div class="muted">{{ domain }}</div>
+    {% if not info.allowed %}<p class="note">Regel gespeichert, AdGuard hat sie aber noch nicht geladen. Kurz warten, dann die Seite öffnen.</p>{% endif %}
+    <dl class="rows">
+      <div><dt>Gilt für</dt><dd>{{ 'Nur dieses Gerät' if result.only else 'Alle Geräte' }}</dd></div>
+      {% if result.only %}<div><dt>IP-Adresse</dt><dd>{{ result.only }}</dd></div>{% endif %}
+      <div><dt>Dauer</dt><dd>{{ result.label or 'Dauerhaft' }}{% if result.existed %}<br><small class="muted">bestand schon dauerhaft</small>{% endif %}</dd></div>
+      {% if result.until %}<div><dt>Läuft ab</dt><dd><time datetime="{{ result.until.isoformat() }}">{{ result.until.strftime('%H:%M') }} UTC</time></dd></div>{% endif %}
+    </dl>
+  </div>
+  <div class="actions">
+    <a class="btn primary" id="open" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
+    <div class="muted" style="text-align:center">Falls noch die Fehlerseite kommt: ein paar Sekunden warten und neu laden.</div>
     {% if added_rule %}
     <form method="post" action="/undo" data-busy="Ausnahme wird entfernt …">
       <input type="hidden" name="url" value="{{ url }}">
       <input type="hidden" name="rule" value="{{ added_rule }}">
-      <button class="quiet">Rückgängig</button>
+      <button type="submit" class="link">Rückgängig</button>
     </form>
     {% endif %}
-  {% else %}
-    {% if not info.allowed or info.changeable %}
-    <form method="post" action="/unblock" data-busy="Wird freigegeben …">
-      <input type="hidden" name="url" value="{{ url }}">
-      {% if client %}
-      <fieldset>
-        <legend>Für wen?</legend>
-        <label><input type="radio" name="scope" value="all" {{ '' if info.device_only else 'checked' }}><span>Alle Geräte</span></label>
-        <label><input type="radio" name="scope" value="device" {{ 'checked' if info.device_only }}><span>Nur dieses<small>{{ client }}</small></span></label>
-      </fieldset>
-      {% endif %}
-      <fieldset>
-        <legend>Wie lange?</legend>
-        <label><input type="radio" name="duration" value="1h"><span>1 Std.</span></label>
-        <label><input type="radio" name="duration" value="24h"><span>24 Std.</span></label>
-        <label><input type="radio" name="duration" value="custom"><span>Eigene</span></label>
-        <label><input type="radio" name="duration" value="" checked><span>Dauerhaft</span></label>
-      </fieldset>
-      <label class="minutes">Minuten
-        <input type="number" name="minutes" min="1" max="{{ max_minutes }}" step="1" inputmode="numeric" placeholder="z. B. 15">
-      </label>
-      <button>{{ 'Freigabe ändern' if info.allowed else ('Freigeben' if info.blocked else 'Trotzdem freigeben') }}</button>
-    </form>
+  </div>
+
+{% elif info.allowed %}
+  <div class="hero center">
+    <div class="status">{{ icon("clock" if info.timer else "check") }}</div>
+    <h1>{{ info.timer.left[0]|upper ~ info.timer.left[1:] if info.timer else 'Freigegeben' }}</h1>
+    <div class="muted">{{ domain }}<br>Steht bereits auf der Ausnahmeliste.</div>
+    {% if info.timer and info.timer.percent is not none %}
+    <div class="bar" role="img" aria-label="{{ info.timer.percent }} % der Zeit übrig"><div style="width:{{ info.timer.percent }}%"></div></div>
     {% endif %}
-    <a class="btn" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
+    {% if undone %}<p class="note">Ausnahme entfernt.</p>{% endif %}
+    <dl class="rows">
+      <div><dt>Gilt für</dt><dd>{{ 'Nur dieses Gerät' if info.device_only else ('Laut Regel' if info.client_rule else 'Alle Geräte') }}</dd></div>
+      {% if info.device_only %}<div><dt>IP-Adresse</dt><dd>{{ client }}</dd></div>{% endif %}
+      {% if info.timer %}<div><dt>Läuft ab</dt><dd><time datetime="{{ info.timer.until.isoformat() }}">{{ info.timer.until.strftime('%H:%M') }} UTC</time></dd></div>{% endif %}
+    </dl>
+    {% for m in info.matches %}<div><div class="muted">{{ m.list }}</div><code>{{ m.text }}</code></div>{% endfor %}
+  </div>
+  <div class="actions">
+    <a class="btn primary" href="{{ url }}" rel="noreferrer">Seite öffnen</a>
+    {% if info.changeable %}
+    <details>
+      <summary>Freigabe ändern</summary>
+      {{ choose('Speichern') }}
+    </details>
+    {% endif %}
     {% for rule in info.removable %}
     <form method="post" action="/remove" data-busy="Ausnahme wird entfernt …">
       <input type="hidden" name="url" value="{{ url }}">
       <input type="hidden" name="rule" value="{{ rule }}">
-      <button class="quiet">Ausnahme löschen</button>
+      <button type="submit" class="danger">Ausnahme löschen</button>
     </form>
     {% if rule in info.broad %}
-    <p><small>Die Regel <code>{{ rule }}</code> kann auch für weitere Adressen gelten.</small></p>
+    <div class="muted" style="text-align:center">Die Regel <code>{{ rule }}</code> kann auch für weitere Adressen gelten.</div>
     {% endif %}
     {% endfor %}
-  {% endif %}
+  </div>
+
 {% else %}
-  <h1>Seite freigeben</h1>
-  <form method="get" action="/" data-busy="Wird geprüft …">
-    <input type="text" name="url" placeholder="Adresse oder Domain" autocapitalize="none" autocomplete="off">
-    <button>Prüfen</button>
-  </form>
-  <p><small>Oder im Browser auf „Teilen“ tippen und „Freigeben“ wählen.</small></p>
+  <div class="hero">
+    {% if undone %}<p class="note">Ausnahme entfernt.</p>{% endif %}
+    <div class="pill {{ 'bad' if info.blocked }}">{{ 'Blockiert' if info.blocked else 'Nicht blockiert' }}{% if info.blocked and info.service %} (Dienst: {{ info.service }}){% endif %}</div>
+    <h1>{{ domain }}</h1>
+    {% if info.blocked %}
+      {% if info.cnames %}<div class="muted">Weiterleitung auf {{ info.cnames|join(', ') }}</div>{% endif %}
+      {% for m in info.matches %}<div class="muted">durch {{ m.list }}</div><code>{{ m.text }}</code>{% else %}<div class="muted">{{ info.reason }}</div>{% endfor %}
+    {% else %}
+      <div class="muted">AdGuard blockiert diese Domain nicht direkt. {% if info.log_failed %}Das Query Log hat nicht geantwortet.{% else %}In den neuesten Log-Einträgen steht dafür auch kein Block.{% endif %}</div>
+    {% endif %}
+  </div>
+  <div class="sheet">
+    {{ choose('Freigeben' if info.blocked else 'Trotzdem freigeben') }}
+    <div class="actions"><a class="btn link" href="{{ url }}" rel="noreferrer">Ohne Freigabe öffnen</a></div>
+  </div>
 {% endif %}
 <p role="status" id="status"></p>
-<p><small>Version {{ version }}</small></p>
 </main>
 <script>
-  // Feedback while the server waits for AdGuard Home; also blocks double taps.
   const forms = document.querySelectorAll("form[data-busy]");
   const status = document.getElementById("status");
+  const submit = form => form.querySelector("button[type=submit]");
+
+  // Duration picker: the minutes only count while "Eigene" is selected.
+  forms.forEach(form => {
+    const minutes = form.elements.minutes;
+    if (!minutes) return;
+    const button = submit(form);
+    const sync = () => {
+      const choice = form.elements.duration.value;
+      minutes.disabled = choice !== "custom";
+      minutes.required = choice === "custom";
+      const span = {"1h": "1 Stunde", "24h": "24 Stunden",
+                    custom: (minutes.value || "…") + " Min."}[choice];
+      button.textContent = span ? button.dataset.base + " für " + span : button.dataset.base;
+    };
+    form.querySelectorAll("input[name=duration]").forEach(radio => radio.addEventListener("change", sync));
+    minutes.addEventListener("input", sync);
+    form.querySelectorAll("[data-step]").forEach(step => step.addEventListener("click", () => {
+      const next = (parseInt(minutes.value, 10) || 0) + Number(step.dataset.step);
+      minutes.value = Math.min(Number(minutes.max), Math.max(1, next));
+      sync();
+    }));
+    window.addEventListener("pageshow", sync);
+  });
+
+  // Feedback while the server waits for AdGuard Home; also blocks double taps.
   forms.forEach(form => form.addEventListener("submit", () => {
-    const button = form.querySelector("button");
+    const button = submit(form);
     button.dataset.label = button.textContent;
     const spinner = document.createElement("span");
     spinner.className = "spin";
     spinner.setAttribute("aria-hidden", "true");
     button.replaceChildren(spinner, form.dataset.busy);
-    forms.forEach(f => f.querySelector("button").disabled = true);
+    forms.forEach(f => submit(f).disabled = true);
     status.textContent = "Das kann ein paar Sekunden dauern.";
   }));
-  // The minutes field only counts while "Eigene" is selected.
-  forms.forEach(form => {
-    const minutes = form.elements.minutes;
-    if (!minutes) return;
-    const sync = event => {
-      const custom = form.elements.duration.value === "custom";
-      minutes.disabled = !custom;
-      minutes.required = custom;
-      if (custom && event) minutes.focus();
-    };
-    form.querySelectorAll("input[name=duration]").forEach(radio => radio.addEventListener("change", sync));
-    window.addEventListener("pageshow", () => sync());
-  });
   // Restore the buttons when the page comes back from the back/forward cache.
   window.addEventListener("pageshow", () => {
     forms.forEach(form => {
-      const button = form.querySelector("button");
+      const button = submit(form);
       button.disabled = false;
-      if (button.dataset.label) button.textContent = button.dataset.label;
+      if (button.dataset.label && !form.elements.minutes) button.textContent = button.dataset.label;
     });
     status.textContent = "";
+  });
+
+  // Expiry in the device's own time zone.
+  document.querySelectorAll("time[datetime]").forEach(el => {
+    const date = new Date(el.dateTime);
+    const today = date.toDateString() === new Date().toDateString();
+    el.textContent = (today ? "" : date.toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit"}) + " ")
+      + "um " + date.toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"}) + " Uhr";
   });
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");</script>

@@ -26,7 +26,7 @@ def test_share_shows_blocking_list(client):
 def test_unblock_and_undo_keep_other_rules(client, adguard):
     before = list(adguard.rules)
     reply = client.post("/unblock", data={"url": "https://shop.example.com"}, headers=SAME_ORIGIN)
-    assert "Freigegeben." in reply.text
+    assert "<h1>Freigegeben</h1>" in reply.text
     assert adguard.rules == before + ["@@||shop.example.com^"]
     client.post("/undo", data={"url": "https://shop.example.com", "rule": "@@||shop.example.com^"},
                 headers=SAME_ORIGIN)
@@ -154,7 +154,7 @@ def test_device_rule_applies_to_this_device_only(client, adguard):
     reply = unblock_shop(client, scope="device")
     rule = "@@||shop.example.com^$client=192.0.2.20"
     assert adguard.rules[-1] == rule
-    assert "Freigegeben." in reply.text
+    assert "<h1>Freigegeben</h1>" in reply.text
     other = client.get("/?url=shop.example.com", environ_base={"REMOTE_ADDR": "192.0.2.21"})
     assert "Blockiert" in other.text
     client.post("/undo", data={"url": SHOP, "rule": rule}, headers=SAME_ORIGIN, environ_base=DEVICE)
@@ -186,7 +186,7 @@ def test_temporary_rule_expires(client, adguard, monkeypatch):
 
 
 def test_expiry_leaves_moved_rules_alone(adguard, monkeypatch):
-    line = unblock.timer_line(unblock.utcnow(), "@@||shop.example.com^")
+    line = unblock.timer_line(unblock.utcnow(), unblock.utcnow(), "@@||shop.example.com^")
     adguard.rules += [line, "||between.example.net^", "@@||shop.example.com^"]
     later(monkeypatch, seconds=1)
     assert unblock.expire_rules() == []
@@ -222,7 +222,7 @@ def test_deleting_exception_removes_timer(client, adguard):
     before = list(adguard.rules)
     unblock_shop(client, duration="24h")
     page = client.get("/?url=shop.example.com")
-    assert "noch 24 Std." in page.text
+    assert "Noch 24 Std." in page.text
     remove(client, SHOP, "@@||shop.example.com^")
     assert adguard.rules == before
 
@@ -238,7 +238,7 @@ def test_custom_minutes(client, adguard, monkeypatch):
     before = list(adguard.rules)
     reply = unblock_shop(client, duration="custom", minutes="90")
     assert "90 Minuten" in reply.text
-    assert "noch 1 Std. 30 Min." in client.get("/?url=shop.example.com").text
+    assert "Noch 1 Std. 30 Min." in client.get("/?url=shop.example.com").text
     later(monkeypatch, minutes=89)
     assert unblock.expire_rules() == []
     later(monkeypatch, minutes=2)
@@ -251,3 +251,24 @@ def test_invalid_minutes_change_nothing(client, adguard, minutes):
     before = list(adguard.rules)
     assert unblock_shop(client, duration="custom", minutes=minutes).status_code == 400
     assert adguard.rules == before
+
+
+def test_device_ip_is_shown_after_unblocking_and_later(client):
+    done = unblock_shop(client, scope="device", duration="1h").text
+    later_page = client.get("/?url=shop.example.com", environ_base=DEVICE).text
+    for page in (done, later_page):
+        assert "<dd>Nur dieses Gerät</dd>" in page and "<dd>192.0.2.20</dd>" in page
+
+
+def test_progress_and_timer_without_start(client, adguard, monkeypatch):
+    unblock_shop(client, duration="custom", minutes="40")
+    later(monkeypatch, minutes=10)
+    assert 'style="width:75%"' in client.get("/?url=shop.example.com").text
+    adguard.rules[-2] = adguard.rules[-2].split(" seit ")[0] + ": @@||shop.example.com^"
+    page = client.get("/?url=shop.example.com").text
+    assert "Noch 30 Min." in page and 'class="bar"' not in page
+
+
+def test_font_is_served_locally(client):
+    assert client.get("/static/geist.woff2").status_code == 200
+    assert "fonts.googleapis.com" not in client.get("/").text

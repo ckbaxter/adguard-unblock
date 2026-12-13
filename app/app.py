@@ -29,7 +29,9 @@ LABEL_RE = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
 CLIENT_RE = re.compile(r"[$,]client=([0-9a-f.:]+)$")
 # Comment line directly above a temporary rule. It lives in AdGuard Home, so the
 # container needs no storage and expiry survives restarts.
-TIMER_RE = re.compile(r"^! adguard-unblock bis (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ): (@@\S+)$")
+STAMP = r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)"
+# "seit" (start) is only used for the progress bar and may be missing.
+TIMER_RE = re.compile(rf"^! adguard-unblock bis {STAMP}(?: seit {STAMP})?: (@@\S+)$")
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # Form value -> (lifetime, label)
 DURATIONS = {"": (None, None), "1h": (timedelta(hours=1), "1 Stunde"),
@@ -124,29 +126,35 @@ def check_params(domain, client):
     return {"name": domain, "client": client} if client else {"name": domain}
 
 
-def timer_line(until, rule):
-    return f"! adguard-unblock bis {until.strftime(TIME_FORMAT)}: {rule}"
+def timer_line(since, until, rule):
+    return (f"! adguard-unblock bis {until.strftime(TIME_FORMAT)}"
+            f" seit {since.strftime(TIME_FORMAT)}: {rule}")
+
+
+def parse_time(value):
+    return datetime.strptime(value, TIME_FORMAT).replace(tzinfo=timezone.utc)
 
 
 def parse_timer(line):
-    """Return (expiry, rule) for a timer comment, else None."""
+    """Return (expiry, rule, start or None) for a timer comment, else None."""
     match = TIMER_RE.match(line.strip())
     if not match:
         return None
+    until, since, rule = match.groups()
     try:
-        until = datetime.strptime(match.group(1), TIME_FORMAT).replace(tzinfo=timezone.utc)
+        return parse_time(until), rule, parse_time(since) if since else None
     except ValueError:
         return None
-    return until, match.group(2)
 
 
 def timed_rules(rules):
-    """Temporary rules. A timer only counts if its rule follows right below it."""
+    """Temporary rules as {rule: (expiry, start)}. A timer only counts if its
+    rule follows right below it."""
     timed = {}
     for line, following in zip(rules, rules[1:]):
         timer = parse_timer(line)
         if timer and following.strip() == timer[1]:
-            timed[timer[1]] = timer[0]
+            timed[timer[1]] = (timer[0], timer[2])
     return timed
 
 
@@ -162,6 +170,14 @@ def time_left(until):
         return f"noch {minutes} Min."
     hours, rest = divmod(minutes, 60)
     return f"noch {hours} Std." + (f" {rest} Min." if rest else "")
+
+
+def timer_info(until, since):
+    """What the page shows about a running temporary rule."""
+    percent = None
+    if since and until > since:
+        percent = max(0, min(100, round(100 * ((until - utcnow()) / (until - since)))))
+    return {"until": until, "left": time_left(until), "percent": percent}
 
 
 def parse_duration(choice, minutes):
@@ -203,7 +219,7 @@ def check(domain, client=None):
             names[flt["id"]] = flt["name"]
     matches = [{"text": r.get("text", ""),
                 "list": names.get(r.get("filter_list_id"), "Unbekannte Liste"),
-                "left": time_left(timed[r["text"]]) if r.get("text") in timed else None}
+                "timer": timer_info(*timed[r["text"]]) if r.get("text") in timed else None}
                for r in rules]
     # Only exceptions from the custom rules can be deleted, not those from allowlist subscriptions.
     removable = [m["text"] for m in matches
@@ -212,6 +228,8 @@ def check(domain, client=None):
     own = [r for r in removable if is_own_form(r, domain)]
     return {
         "removable": removable,
+        "timer": next((m["timer"] for m in matches if m["timer"]), None),
+        "client_rule": any("client=" in r for r in removable),
         # Rules that may also match other addresses
         "broad": [r for r in removable if r not in own],
         # Temporary rules made by this app, replaced when the user chooses again
@@ -381,10 +399,13 @@ def unblock():
         timed = timed_rules(rules)
         # A permanent rule (maybe the user's own) is never turned into a temporary one.
         permanent = rule in rules and rule not in timed
+        until = None
         replaced = set() if permanent else {r for r in {rule, *info["timed"]} if r in timed}
         changed = not permanent
         if changed:
-            timer = [timer_line(utcnow() + lifetime, rule)] if lifetime else []
+            now = utcnow()
+            until = now + lifetime if lifetime else None
+            timer = [timer_line(now, until, rule)] if lifetime else []
             write_user_rules(without_rules(rules, replaced) + timer + [rule])
     if changed:
         lines = [f"{domain} freigegeben", f"Regel: {rule}"]
@@ -398,13 +419,11 @@ def unblock():
                 lines.append(f"Blockiert durch: {lists}")
         notify("\n".join(lines))
     wait_until(domain, is_allowed, only)
-    summary = f"Nur dieses Gerät ({only})" if only else "Alle Geräte"
-    summary += f", {label}" if label and changed else ", dauerhaft"
-    if permanent and label:
-        summary += " (bestand schon dauerhaft)"
+    result = {"only": only, "label": label if changed else None, "until": until,
+              "existed": bool(permanent and label)}
     # Undo only what is new: after a change it could not restore the previous state.
     added = changed and not replaced
-    return show(url, domain, done=True, summary=summary, added_rule=rule if added else None)
+    return show(url, domain, done=True, result=result, added_rule=rule if added else None)
 
 
 @app.post("/undo")
