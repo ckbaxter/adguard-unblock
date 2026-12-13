@@ -4,7 +4,7 @@ name: Docker-Image bauen
 # GitHub Container Registry (ghcr.io/<owner>/adguard-unblock). Das Image entsteht nur bei grünen Tests.
 #
 #   Push auf main (app/, VERSION, dieser Workflow)  ->  Tags: latest, sha-<kurz>
-#   Git-Tag vX.Y.Z                                  ->  Tags: X.Y.Z, X.Y, latest
+#   Git-Tag vX.Y.Z                                  ->  Tags: X.Y.Z, X.Y, latest; dazu ein GitHub-Release
 #   Pull Request (app/, VERSION)                    ->  nur bauen, nichts veröffentlichen
 #   Manuell (Actions -> Run workflow)               ->  wie Push auf main
 
@@ -118,3 +118,31 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release:
+    needs: [build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Repo auschecken
+        uses: actions/checkout@v7
+
+      - name: GitHub-Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v head="## [${version}]" '
+            index($0, head) == 1 {found=1; next}
+            found && /^## \[/ {exit}
+            found {print}
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::Kein Eintrag für ${version} im CHANGELOG.md"
+            exit 1
+          fi
+          gh release create "${GITHUB_REF_NAME}" --verify-tag \
+            --title "AdGuard Unblock ${version}" --notes-file notes.md

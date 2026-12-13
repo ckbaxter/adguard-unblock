@@ -79,7 +79,7 @@ Bei HTTPS mit eigener Zertifizierungsstelle die CA-Datei in den Container einhä
 ## Release
 
 Änderungen in `CHANGELOG.md` unter `## [Unreleased]` eintragen, dann `make release V=1.1.0`.
-Voraussetzungen: Branch `main`, sauberer Arbeitsbaum. Der Tag löst den Image-Build aus.
+Voraussetzungen: Branch `main`, sauberer Arbeitsbaum. Der Tag löst den Image-Build aus und legt danach den GitHub-Release mit dem CHANGELOG-Abschnitt der Version an.
 
 ## Fehlersuche
 

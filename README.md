@@ -33,7 +33,7 @@ make test
 
 ## Versionierung
 
-[Semantic Versioning](https://semver.org/lang/de/). Einzige Quelle der Version ist die Datei [`VERSION`](VERSION). Änderungen stehen im [CHANGELOG.md](CHANGELOG.md); Releases sind Git-Tags `vX.Y.Z` (`make release`).
+[Semantic Versioning](https://semver.org/lang/de/). Einzige Quelle der Version ist die Datei [`VERSION`](VERSION). Änderungen stehen im [CHANGELOG.md](CHANGELOG.md); Releases sind Git-Tags `vX.Y.Z` (`make release`), zu jedem entsteht automatisch ein GitHub-Release.
 
 ## Sicherheitshinweis
 
