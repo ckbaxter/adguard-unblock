@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-13
+
 ### Hinzugefügt
 - Freigabe auf Zeit: 1 Stunde, 24 Stunden, eigene Minutenzahl (bis 7 Tage) oder dauerhaft. Abgelaufene Regeln löscht die App selbst.
 - Freigabe nur für das anfragende Gerät (`$client=<IP>`).
