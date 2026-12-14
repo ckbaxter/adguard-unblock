@@ -81,6 +81,15 @@ Bei HTTPS mit eigener Zertifizierungsstelle die CA-Datei in den Container einhä
 Änderungen in `CHANGELOG.md` unter `## [Unreleased]` eintragen, dann `make release V=1.1.0`.
 Voraussetzungen: Branch `main`, sauberer Arbeitsbaum. Der Tag löst den Image-Build aus und legt danach den GitHub-Release mit dem CHANGELOG-Abschnitt der Version an.
 
+### Abhängigkeits-Release
+
+Gemergte Dependabot-Updates veröffentlicht der Workflow
+[`dependency-release.yml`](../.github/workflows/dependency-release.yml) selbst: montags um 17:17 UTC oder per
+*Actions → Abhängigkeits-Release → Run workflow* (mit Option für einen Probelauf). Er erhöht die Patch-Version,
+ergänzt den CHANGELOG (vorhandene Einträge unter „Unreleased“ wandern mit), taggt und startet den Image-Build samt
+GitHub-Release. Wurde seit dem letzten Tag im Image mehr geändert als Versionen und Base Images, tut er nichts und
+schreibt eine Warnung; dann wie gewohnt mit `make release`.
+
 ## Fehlersuche
 
 ```sh
