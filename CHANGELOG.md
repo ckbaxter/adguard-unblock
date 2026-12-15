@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-15
+
 ### Sicherheit
 - Der Container läuft nicht mehr als root, sondern als eigener Nutzer (UID 10001).
 - Neue Header `Content-Security-Policy` und `X-Content-Type-Options: nosniff`. Das Skript der Seite liegt dafür in `static/app.js`.
