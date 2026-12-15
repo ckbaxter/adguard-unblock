@@ -19,6 +19,12 @@ NTFY_URL = os.environ.get("NTFY_URL", "").strip()
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "").strip()
 
 VERSION = os.environ.get("ADGUARD_UNBLOCK_VERSION", "dev")
+# Host names the app answers to, e.g. "unblock.example.org". Protects against DNS
+# rebinding: a foreign site must not reach the app under its own name.
+ALLOWED_HOSTS = {h.strip().lower().rstrip(".") for h in os.environ.get("ALLOWED_HOSTS", "").split(",")
+                 if h.strip()}
+# Address of the reverse proxy whose X-Forwarded-For is trusted ("*": any peer).
+TRUSTED_PROXY = os.environ.get("TRUSTED_PROXY", "").strip() or "*"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
@@ -27,6 +33,7 @@ rules_lock = threading.Lock()
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.I)
 LABEL_RE = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
 CLIENT_RE = re.compile(r"[$,]client=([0-9a-f.:]+)$")
+IP_RE = re.compile(r"[0-9a-f.:]+")
 # Comment line directly above a temporary rule. It lives in AdGuard Home, so the
 # container needs no storage and expiry survives restarts.
 STAMP = r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)"
@@ -116,9 +123,11 @@ def client_ip():
     except ValueError:
         return None
     addr = getattr(addr, "ipv4_mapped", None) or addr
-    if addr.is_loopback or addr.is_unspecified:
+    # An IPv6 zone ("fe80::1%eth0") may hold any character and would end up in the rule.
+    if addr.is_loopback or addr.is_unspecified or getattr(addr, "scope_id", None):
         return None
-    return str(addr)
+    text = str(addr)
+    return text if IP_RE.fullmatch(text) else None
 
 
 def check_params(domain, client):
@@ -350,6 +359,21 @@ def expiry_loop():
         time.sleep(EXPIRY_INTERVAL)
 
 
+def host_name(value):
+    """Host header without port, lower case."""
+    try:
+        return (urlsplit(f"//{value}").hostname or "").rstrip(".")
+    except ValueError:
+        return ""
+
+
+@app.before_request
+def require_allowed_host():
+    """Reject requests under a foreign name (DNS rebinding)."""
+    if ALLOWED_HOSTS and request.path != "/healthz" and host_name(request.host) not in ALLOWED_HOSTS:
+        abort(400)
+
+
 def require_same_origin():
     """Other websites must not be able to trigger changes."""
     origin = request.headers.get("Origin", "")
@@ -491,8 +515,10 @@ def headers(resp):
 if __name__ == "__main__":
     from waitress import serve
 
+    if not ALLOWED_HOSTS:
+        app.logger.warning("ALLOWED_HOSTS ist nicht gesetzt: Schutz gegen DNS-Rebinding ist aus.")
     threading.Thread(target=expiry_loop, daemon=True).start()
-    # waitress drops X-Forwarded-For by default. Trusting it is fine here: a faked
-    # address only changes which device a rule names, never who may unblock.
-    serve(app, host="0.0.0.0", port=5000, threads=8, trusted_proxy="*",
+    # waitress drops X-Forwarded-For by default. A faked address only changes which
+    # device a rule names, never who may unblock; client_ip() checks its format.
+    serve(app, host="0.0.0.0", port=5000, threads=8, trusted_proxy=TRUSTED_PROXY,
           trusted_proxy_headers={"x-forwarded-for"}, clear_untrusted_proxy_headers=True)

@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+### Sicherheit
+- Neue Einstellung `ALLOWED_HOSTS`: Anfragen unter fremden Namen werden abgelehnt (Schutz vor DNS-Rebinding). Ohne Eintrag bleibt alles wie bisher, im Log steht eine Warnung.
+- Neue Einstellung `TRUSTED_PROXY`: `X-Forwarded-For` wird nur noch von dieser Adresse übernommen.
+- Neue Einstellung `HOST_BIND`: veröffentlicht den Port nur auf einer Adresse, z. B. `127.0.0.1`.
+- Geräte-Adressen mit IPv6-Zone (`fe80::1%eth0`) werden nicht mehr übernommen. Darüber ließen sich fremde Zeichen in eine Regel schreiben.
+
 ## [1.5.1] - 2026-12-13
 
 ### Geändert

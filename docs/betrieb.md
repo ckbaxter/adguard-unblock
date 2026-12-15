@@ -19,6 +19,18 @@ make deploy
 Der Proxy muss den `Host`-Header unverändert weitergeben (Standard beim Nginx Proxy Manager) und auf Port 443 laufen, sonst lehnt die App das Freigeben mit 403 ab.
 In AdGuard Home unter **Filter > DNS-Umschreibungen** den Namen auf den Proxy zeigen lassen.
 
+In der `.env` dazu:
+
+```sh
+ALLOWED_HOSTS=unblock.example.org   # Name aus dem Proxy, mehrere durch Komma
+TRUSTED_PROXY=192.0.2.10            # Adresse des Proxys, wie die App sie sieht
+HOST_BIND=127.0.0.1                 # nur wenn der Proxy auf demselben Host läuft
+```
+
+- `ALLOWED_HOSTS`: Anfragen unter anderen Namen beantwortet die App mit 400. Das verhindert, dass eine fremde Webseite per DNS-Rebinding Freigaben auslöst. Ohne Eintrag ist der Schutz aus, im Log steht dann eine Warnung. `/healthz` ist ausgenommen.
+- `TRUSTED_PROXY`: Nur von dieser Adresse übernimmt die App `X-Forwarded-For`. Läuft der Proxy als Container im selben Docker-Netz, ist das seine Adresse in diesem Netz (`docker inspect`). Steht hier die falsche Adresse, zeigt die App unter **Nur dieses Gerät** die IP des Proxys.
+- `HOST_BIND`: Ohne Eintrag ist Port 5443 auf allen Adressen des Hosts erreichbar, also auch am Proxy vorbei. Mit `127.0.0.1` nur noch lokal. Läuft der Proxy auf einem anderen Rechner, stattdessen die Firewall des Hosts auf ihn beschränken. Im gemeinsamen Docker-Netz (`docker-compose.override.example.yml`) kann der Port ganz entfallen.
+
 ## Freigabe auf Zeit
 
 Zur Wahl stehen 1 Stunde, 24 Stunden, dauerhaft oder **Eigene** mit 1 bis 10080 Minuten (7 Tage).

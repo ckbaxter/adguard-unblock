@@ -37,7 +37,7 @@ make test
 
 ## Sicherheitshinweis
 
-**Die Seite hat keine Anmeldung.** Wer sie erreicht, kann Domains für das ganze Netz freigeben. „Nur dieses Gerät“ ist eine Komfortfunktion, kein Zugriffsschutz. Betreibe sie nur im vertrauenswürdigen Netz oder hinter einem Reverse Proxy mit Anmeldung bzw. Zugriffsliste, und stelle sie nicht ins Internet.
+**Die Seite hat keine Anmeldung.** Wer sie erreicht, kann Domains für das ganze Netz freigeben. „Nur dieses Gerät“ ist eine Komfortfunktion, kein Zugriffsschutz. Betreibe sie nur im vertrauenswürdigen Netz oder hinter einem Reverse Proxy mit Anmeldung bzw. Zugriffsliste, und stelle sie nicht ins Internet. Setze `ALLOWED_HOSTS`, `TRUSTED_PROXY` und möglichst `HOST_BIND` (siehe [`docs/betrieb.md`](docs/betrieb.md#reverse-proxy-beispiel-nginx-proxy-manager)).
 
 Dieses Projekt steht in keiner Verbindung zu AdGuard.
 

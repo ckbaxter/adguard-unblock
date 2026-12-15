@@ -277,3 +277,45 @@ def test_font_is_served_locally(client):
 def test_version_links_to_changelog(client):
     page = client.get("/").text
     assert 'blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Version ' in page
+
+
+@pytest.mark.parametrize("addr", ["fe80::1%x$important", "fe80::1%eth0", "fe80::1%a|b"])
+def test_ipv6_zone_never_reaches_a_rule(client, adguard, addr):
+    before = list(adguard.rules)
+    page = client.get("/?url=shop.example.com", environ_base={"REMOTE_ADDR": addr}).text
+    assert "Nur dieses" not in page
+    reply = client.post("/unblock", data={"url": SHOP, "scope": "device"}, headers=SAME_ORIGIN,
+                        environ_base={"REMOTE_ADDR": addr})
+    assert reply.status_code == 400
+    assert adguard.rules == before
+
+
+def test_plain_ipv6_device_rule(client, adguard):
+    reply = client.post("/unblock", data={"url": SHOP, "scope": "device"}, headers=SAME_ORIGIN,
+                        environ_base={"REMOTE_ADDR": "2001:db8::20"})
+    assert reply.status_code == 200
+    assert adguard.rules[-1] == "@@||shop.example.com^$client=2001:db8::20"
+
+
+@pytest.fixture
+def allowed_hosts(monkeypatch):
+    monkeypatch.setattr(unblock, "ALLOWED_HOSTS", {"unblock.example.org"})
+
+
+def test_dns_rebinding_is_rejected(client, adguard, allowed_hosts):
+    before = list(adguard.rules)
+    evil = {"Host": "evil.example:5443", "Origin": "http://evil.example:5443"}
+    assert client.post("/unblock", data={"url": SHOP}, headers=evil).status_code == 400
+    assert client.get("/?url=shop.example.com", headers={"Host": "evil.example"}).status_code == 400
+    assert adguard.rules == before
+
+
+def test_allowed_host_works_with_port_and_case(client, adguard, allowed_hosts):
+    headers = {"Host": "Unblock.Example.org:443", "Origin": "https://Unblock.Example.org:443"}
+    reply = client.post("/unblock", data={"url": SHOP}, headers=headers)
+    assert reply.status_code == 200
+    assert adguard.rules[-1] == "@@||shop.example.com^"
+
+
+def test_healthcheck_ignores_allowed_hosts(client, allowed_hosts):
+    assert client.get("/healthz", headers={"Host": "localhost:5000"}).status_code == 200
