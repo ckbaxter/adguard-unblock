@@ -319,3 +319,23 @@ def test_allowed_host_works_with_port_and_case(client, adguard, allowed_hosts):
 
 def test_healthcheck_ignores_allowed_hosts(client, allowed_hosts):
     assert client.get("/healthz", headers={"Host": "localhost:5000"}).status_code == 200
+
+
+def test_page_has_security_headers_and_no_inline_script(client):
+    reply = client.get("/?url=shop.example.com")
+    assert "script-src 'self'" in reply.headers["Content-Security-Policy"]
+    assert reply.headers["X-Content-Type-Options"] == "nosniff"
+    assert "<script>" not in reply.text and "/static/app.js" in reply.text
+    assert client.get("/static/app.js").status_code == 200
+
+
+def test_adguard_error_hides_details(monkeypatch, caplog):
+    def fail(*args, **kwargs):
+        raise unblock.requests.ConnectionError("https://adguard.internal.example/control/x")
+
+    monkeypatch.setattr(unblock.requests, "request", fail)  # real api(), broken network
+    reply = unblock.app.test_client().get("/?url=shop.example.com")
+    assert reply.status_code == 502
+    assert "nicht erreichbar" in reply.text
+    assert "adguard.internal" not in reply.text
+    assert "adguard.internal" in caplog.text

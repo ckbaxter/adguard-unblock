@@ -110,3 +110,9 @@ docker compose exec adguard-unblock python -c 'import os,requests; e=os.environ;
 ```
 
 `200` = in Ordnung, `401` = Login in `.env` prüfen, Timeout = AdGuard Home ist vom Container aus nicht erreichbar.
+
+Die Seite zeigt bei Problemen mit AdGuard Home nur einen kurzen Hinweis. Die genaue Ursache steht im Log.
+
+## Gleichzeitige Änderungen in AdGuard Home
+
+AdGuard Home kann die eigenen Filterregeln nur als Ganzes ersetzen. Die App liest sie deshalb direkt vor jedem Schreiben und schreibt sie mit ihrer Änderung zurück. Speichert jemand im selben Moment (innerhalb von etwa einer Sekunde) Regeln in der AdGuard-Oberfläche, kann eine der beiden Änderungen verloren gehen. Im Zweifel die eigenen Filterregeln danach kurz ansehen.

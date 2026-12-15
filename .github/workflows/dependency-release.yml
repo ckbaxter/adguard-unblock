@@ -38,13 +38,13 @@ jobs:
     name: Prüfen
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Python-Version aus Dockerfile lesen
         id: py
         run: echo "v=$(sed -nE 's/^FROM python:([0-9]+\.[0-9]+).*/\1/p' app/Dockerfile | head -n1)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ steps.py.outputs.v }}
 
@@ -66,7 +66,7 @@ jobs:
       contents: write
       actions: write # startet den Image-Workflow
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # Historie und Tags für den Vergleich
 
