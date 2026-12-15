@@ -6,6 +6,15 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+### Sicherheit
+- Der Container läuft nicht mehr als root, sondern als eigener Nutzer (UID 10001).
+- Neue Header `Content-Security-Policy` und `X-Content-Type-Options: nosniff`. Das Skript der Seite liegt dafür in `static/app.js`.
+- Fehler von AdGuard Home zeigen auf der Seite nur einen kurzen Hinweis, Details stehen im Log.
+- Die GitHub Actions sind auf Commit-SHAs festgelegt.
+
+### Geändert
+- Doku: Hinweis zu gleichzeitigen Änderungen der Filterregeln in AdGuard Home.
+
 ## [1.6.0] - 2026-12-15
 
 ### Sicherheit

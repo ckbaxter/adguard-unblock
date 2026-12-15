@@ -48,7 +48,14 @@ EXPIRY_INTERVAL = 30
 
 
 class AdGuardError(Exception):
-    pass
+    """str(exc) is shown on the page, "detail" only goes to the log."""
+
+    def __init__(self, message, detail=None):
+        super().__init__(message)
+        self.detail = detail
+
+    def log_text(self):
+        return f"{self} ({self.detail})" if self.detail else str(self)
 
 
 def api(method, path, **kwargs):
@@ -57,7 +64,8 @@ def api(method, path, **kwargs):
                                 auth=AUTH, timeout=TIMEOUT, **kwargs)
         resp.raise_for_status()
     except requests.RequestException as exc:
-        raise AdGuardError(f"AdGuard nicht erreichbar oder Login falsch: {exc}") from exc
+        raise AdGuardError("AdGuard Home ist nicht erreichbar oder der Login stimmt nicht.",
+                           detail=f"{method} {path}: {type(exc).__name__}: {exc}") from exc
     return resp
 
 
@@ -210,7 +218,7 @@ def check(domain, client=None):
         try:
             entry = logged_block(domain)
         except AdGuardError as exc:  # optional lookup, must not break the page
-            app.logger.warning("Query Log: %s", exc)
+            app.logger.warning("Query Log: %s", exc.log_text())
             entry, log_failed = None, True
         if entry:
             data, reason = entry, entry["reason"]
@@ -355,7 +363,8 @@ def expiry_loop():
             for rule in expire_rules():
                 app.logger.warning("Freigabe abgelaufen: %s", rule)
         except Exception as exc:  # the thread must survive, the next round retries
-            app.logger.error("Abgelaufene Freigaben nicht entfernt: %s", exc)
+            text = exc.log_text() if isinstance(exc, AdGuardError) else exc
+            app.logger.error("Abgelaufene Freigaben nicht entfernt: %s", text)
         time.sleep(EXPIRY_INTERVAL)
 
 
@@ -478,7 +487,7 @@ def remove():
 
 @app.errorhandler(AdGuardError)
 def adguard_error(exc):
-    app.logger.error("%s", exc)
+    app.logger.error("%s", exc.log_text())
     return render(error=str(exc)), 502
 
 
@@ -503,8 +512,16 @@ def manifest():
                                mimetype="application/manifest+json")
 
 
+# Styles stay inline (one small page, values are escaped), scripts only from /static.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; "
+       "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+
+
 @app.after_request
 def headers(resp):
+    resp.headers["Content-Security-Policy"] = CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "same-origin"
     if request.path in ("/", "/share", "/unblock", "/undo", "/remove"):
