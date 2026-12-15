@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen stehen hier. Das Format folgt
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
 ### Sicherheit
 - Neue Einstellung `ALLOWED_HOSTS`: Anfragen unter fremden Namen werden abgelehnt (Schutz vor DNS-Rebinding). Ohne Eintrag bleibt alles wie bisher, im Log steht eine Warnung.
 - Neue Einstellung `TRUSTED_PROXY`: `X-Forwarded-For` wird nur noch von dieser Adresse übernommen.
