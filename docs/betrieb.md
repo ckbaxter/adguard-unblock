@@ -98,9 +98,11 @@ Voraussetzungen: Branch `main`, sauberer Arbeitsbaum. Der Tag löst den Image-Bu
 Gemergte Dependabot-Updates veröffentlicht der Workflow
 [`dependency-release.yml`](../.github/workflows/dependency-release.yml) selbst: montags um 17:17 UTC oder per
 *Actions → Abhängigkeits-Release → Run workflow* (mit Option für einen Probelauf). Er erhöht die Patch-Version,
-ergänzt den CHANGELOG (vorhandene Einträge unter „Unreleased“ wandern mit), taggt und startet den Image-Build samt
-GitHub-Release. Wurde seit dem letzten Tag im Image mehr geändert als Versionen und Base Images, tut er nichts und
-schreibt eine Warnung; dann wie gewohnt mit `make release`.
+ergänzt den CHANGELOG, führt Tests und Starttest aus, taggt und startet den Image-Build samt
+GitHub-Release. Stehen unter „Unreleased“ schon Einträge oder wurde seit dem letzten Tag im Image mehr geändert als
+Versionen und Basis-Images, tut er nichts und schreibt eine Warnung; dann wie gewohnt mit `make release`.
+
+Neue Versionen schlägt Dependabot erst nach 7 Tagen vor, neue Basis-Images und Sicherheitsupdates sofort.
 
 ## Fehlersuche
 

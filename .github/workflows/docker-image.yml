@@ -1,7 +1,8 @@
 name: Docker-Image bauen
 
 # Führt die Tests aus, baut das Image bei Änderungen an der Anwendung und veröffentlicht es in der
-# GitHub Container Registry (ghcr.io/<owner>/adguard-unblock). Das Image entsteht nur bei grünen Tests.
+# GitHub Container Registry (ghcr.io/<owner>/adguard-unblock). Das Image entsteht nur, wenn
+# Tests und Starttest grün sind. Gemergte Dependabot-Updates veröffentlicht dependency-release.yml.
 #
 #   Push auf main (app/, VERSION, dieser Workflow)  ->  Tags: latest, sha-<kurz>
 #   Git-Tag vX.Y.Z                                  ->  Tags: X.Y.Z, X.Y, latest; dazu ein GitHub-Release
@@ -17,6 +18,7 @@ on:
       - "tests/**"
       - "requirements-dev.txt"
       - "VERSION"
+      - "scripts/smoke_test.sh"
       - ".github/workflows/docker-image.yml"
   pull_request:
     paths:
@@ -24,6 +26,7 @@ on:
       - "tests/**"
       - "requirements-dev.txt"
       - "VERSION"
+      - "scripts/smoke_test.sh"
       - ".github/workflows/docker-image.yml"
   workflow_dispatch:
 
@@ -35,6 +38,9 @@ concurrency:
 env:
   IMAGE: ghcr.io/${{ github.repository }}
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -43,6 +49,8 @@ jobs:
     steps:
       - name: Repo auschecken
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Python einrichten
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -59,6 +67,11 @@ jobs:
       - name: Tests ausführen
         run: python -m pytest -q
 
+      - name: Image bauen und Starttest
+        run: |
+          docker build --pull --build-arg VERSION="$(cat VERSION)" -t adguard-unblock:test ./app
+          scripts/smoke_test.sh adguard-unblock:test
+
   build:
     needs: [test]
     runs-on: ubuntu-latest
@@ -69,6 +82,8 @@ jobs:
     steps:
       - name: Repo auschecken
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Version bestimmen
         id: ver
@@ -129,6 +144,8 @@ jobs:
     steps:
       - name: Repo auschecken
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: GitHub-Release anlegen
         env:
