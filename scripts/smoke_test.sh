@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starttest für lokal gebaute Images (im Workflow "Abhängigkeits-Release"):
-# .github/smoke_test.sh <image>
+# Starttest für lokal gebaute Images (in docker-image.yml und dependency-release.yml):
+# scripts/smoke_test.sh <image>
 set -euo pipefail
 
 NAME="smoke-$$"
